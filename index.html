@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gridiron Night VR | Campo de Fútbol Americano 3D + VR</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🏈%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div id="stage">
+    <div id="vr-btn-container"></div>
+    <button id="btn-pausa" hidden aria-label="Pausar el juego">❚❚ Pausa</button>
+
+    <div id="marcador" aria-live="polite">
+      <div class="eq"><span>LOCAL</span><b id="pl">0</b></div>
+      <div class="centro"><b id="qt">Q1 01:15</b><span id="dd">—</span></div>
+      <div class="eq"><b id="pv">0</b><span>VISITANTE</span></div>
+    </div>
+
+    <!-- Playbook visual con rutas (visible en PRESNAP) -->
+    <aside id="playbook-panel" hidden aria-label="Selector de jugadas">
+      <div class="pb-head">
+        <strong>PLAYBOOK OFENSIVO</strong>
+        <span id="pb-actual">1 · Bench</span>
+      </div>
+      <div class="pb-board">
+        <img id="pb-img" src="assets/img/jugadas.jpg" alt="Diagrama de rutas ofensivas: Bench, HB Slip Screen, Spot Corner, Mesh, HB Counter y Mills Under">
+        <div class="pb-grid" id="pb-grid">
+          <button type="button" class="pb-slot activo" data-play="1" title="1 · Bench (Pass)"><span class="pb-badge">1</span></button>
+          <button type="button" class="pb-slot" data-play="2" title="2 · HB Slip Screen (Pass)"><span class="pb-badge">2</span></button>
+          <button type="button" class="pb-slot" data-play="3" title="3 · Spot Corner (Pass)"><span class="pb-badge">3</span></button>
+          <button type="button" class="pb-slot" data-play="4" title="4 · Mesh (Pass)"><span class="pb-badge">4</span></button>
+          <button type="button" class="pb-slot" data-play="5" title="5 · HB Counter (Run)"><span class="pb-badge">5</span></button>
+          <button type="button" class="pb-slot" data-play="6" title="6 · Mills Under (Pass)"><span class="pb-badge">6</span></button>
+        </div>
+      </div>
+      <div class="pb-foot">
+        <span><kbd>1</kbd>–<kbd>6</kbd> / Gatillo</span>
+        <span><kbd>Enter</kbd> / Botón A: Snap</span>
+      </div>
+    </aside>
+
+    <div id="aviso" hidden></div>
+    <div id="pistas"></div>
+    <div id="hud">Estado: <b id="estado">cargando…</b> · VR: <b id="vr-status">listo</b></div>
+  </div>
+
+  <!-- Portada / Pantalla de inicio -->
+  <div id="inicio" class="overlay" role="dialog" aria-labelledby="tit-inicio">
+    <div class="panel">
+      <div class="badge-vr">META QUEST 3 · WEBXR · 1ª PERSONA</div>
+      <h1 id="tit-inicio" class="marca">Gridiron<br>Night VR</h1>
+      <div class="yardas" aria-hidden="true"></div>
+      <p class="lema">Vive el partido en primera persona dentro del emparrillado: lee el campo en 360°, selecciona jugadas en el playbook, lanza pases o escapa de la defensiva y anota touchdowns en cuatro cuartos.</p>
+
+      <div class="cols">
+        <section>
+          <h3>Instrucciones (VR y Escritorio)</h3>
+          <table>
+            <tr><td><kbd>Stick Izq (VR)</kbd> / <kbd>W</kbd></td><td>Moverse / avanzar en 1ª persona</td></tr>
+            <tr><td><kbd>Stick Der (VR)</kbd> / <kbd>Q</kbd> <kbd>E</kbd></td><td>Girar visión / 90°</td></tr>
+            <tr><td><kbd>Gatillo Der / A</kbd> / <kbd>Enter</kbd></td><td>Snap (iniciar jugada) o cambiar jugada</td></tr>
+            <tr><td><kbd>X / Y / B / Gatillo Izq</kbd></td><td>Lanzar pase a WR1 / WR2 / TE / Slot</td></tr>
+            <tr><td><kbd>Espacio</kbd> / <kbd>Shift</kbd></td><td>Saltar / correr</td></tr>
+            <tr><td><kbd>K</kbd> / <kbd>U</kbd> / <kbd>M</kbd></td><td>Gol de campo / despeje / música</td></tr>
+          </table>
+        </section>
+        <section>
+          <h3>Integrantes del equipo</h3>
+          <ul>
+            <li>Ascencio Flores Javier Alessandro — No. control: 24200765</li>
+            <li>Integrante 2 — No. control: 00000000</li>
+            <li>Integrante 3 — No. control: 00000000</li>
+          </ul>
+          <p style="margin:10px 0 0;font-size:.85rem;opacity:.8">
+            Graficación · M.T.I. Luis Alejandro Santana Valadez · TecNM<br>
+            Entorno 3D + VR · Three.js + WebXR + Cannon-es
+          </p>
+        </section>
+      </div>
+
+      <p id="avisos" hidden></p>
+      <button id="btn-start" class="btn" disabled>Cargando…</button>
+    </div>
+  </div>
+
+  <!-- Menú de pausa -->
+  <div id="pausa" class="overlay oculto" role="dialog" aria-labelledby="tit-pausa">
+    <div class="panel">
+      <h2 id="tit-pausa" class="marca" style="font-size:clamp(2rem,6vw,3.6rem)">Pausa</h2>
+      <div class="yardas" aria-hidden="true"></div>
+      <div class="cols">
+        <section>
+          <h3>Controles</h3>
+          <table>
+            <tr><td><kbd>Stick Izq</kbd> / <kbd>W</kbd> <kbd>↑</kbd></td><td>Avanzar en 1ª persona</td></tr>
+            <tr><td><kbd>Shift</kbd> + <kbd>W</kbd></td><td>Correr</td></tr>
+            <tr><td><kbd>Espacio</kbd></td><td>Saltar</td></tr>
+            <tr><td><kbd>Stick Der</kbd> / <kbd>Q</kbd> <kbd>E</kbd></td><td>Girar</td></tr>
+            <tr><td><kbd>1</kbd>–<kbd>6</kbd> / <kbd>Enter</kbd></td><td>Elegir jugada / Snap</td></tr>
+            <tr><td><kbd>F</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd></td><td>Pase a WR1 / WR2 / TE / Slot</td></tr>
+            <tr><td><kbd>K</kbd> / <kbd>U</kbd> / <kbd>M</kbd></td><td>Gol de campo / despeje / música</td></tr>
+            <tr><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>Pausar / continuar</td></tr>
+          </table>
+        </section>
+        <section>
+          <h3>Equipo de la práctica integradora</h3>
+          <ul>
+            <li>Ascencio Flores Javier Alessandro — No. control: 24200765</li>
+            <li>Integrante 2 — No. control: 00000000</li>
+          </ul>
+          <p style="margin:8px 0 0;font-size:.85rem;opacity:.75">Escena 3D + VR: <b>Gridiron Night VR</b> — Graficación, TecNM</p>
+        </section>
+      </div>
+      <div class="acciones">
+        <button id="btn-continuar" class="btn">Continuar</button>
+        <button id="btn-musica" class="btn sec">Música: activada</button>
+        <button id="btn-reiniciar" class="btn sec">Reiniciar juego</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+      "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
+  } }
+  </script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

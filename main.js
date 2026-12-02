@@ -513,8 +513,8 @@ function makeAIUnit(team, colorHex, scale = 1) {
 
   // Aro indicador bajo receptores para apuntar en VR
   const targetRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.65, 0.95, 24),
-    new THREE.MeshBasicMaterial({ color: 0xf2c94c, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    new THREE.RingGeometry(0.75, 1.15, 24),
+    new THREE.MeshBasicMaterial({ color: 0xf2c94c, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
   );
   targetRing.rotation.x = -Math.PI / 2;
   targetRing.position.y = 0.08;
@@ -778,74 +778,120 @@ function playSFX(type) {
   }
 }
 
-/* ============ HUD FLOTANTE EN EL VISOR VR (QUARTERBACK VISOR) ============ */
+/* ============ HUD FLOTANTE EN EL VISOR VR (QUARTERBACK VISOR + PLAYBOOK) ============ */
 const vrHudCanvas = document.createElement('canvas');
 vrHudCanvas.width = 1024;
-vrHudCanvas.height = 256;
+vrHudCanvas.height = 384;
 const vrHudCtx = vrHudCanvas.getContext('2d');
 const vrHudTex = new THREE.CanvasTexture(vrHudCanvas);
 vrHudTex.colorSpace = THREE.SRGBColorSpace;
 
 const vrHudMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(1.15, 0.29),
-  new THREE.MeshBasicMaterial({ map: vrHudTex, transparent: true, depthTest: false })
+  new THREE.PlaneGeometry(1.22, 0.46),
+  new THREE.MeshBasicMaterial({ map: vrHudTex, transparent: true, depthTest: false, depthWrite: false })
 );
-vrHudMesh.position.set(0, 0.42, -1.35);
-vrHudMesh.rotation.x = 0.16;
+vrHudMesh.position.set(0, 0.36, -1.42);
+vrHudMesh.rotation.x = 0.14;
+vrHudMesh.renderOrder = 999;
 vrHudMesh.visible = false;
 camera.add(vrHudMesh);
 
 let lastVrHudSig = '';
-function renderVRHud(scoreText, downText, playText, bannerText, targetLabel) {
-  const sig = `${scoreText}|${downText}|${playText}|${bannerText}|${targetLabel}`;
+function renderVRHud(scoreText, downText, playText, bannerText, targetLabel, hintText) {
+  const sig = `${scoreText}|${downText}|${playText}|${bannerText}|${targetLabel}|${hintText}|${G.phase}|${G.play}|${paused}`;
   if (sig === lastVrHudSig) return;
   lastVrHudSig = sig;
 
   const g = vrHudCtx;
-  g.clearRect(0, 0, 1024, 256);
+  g.clearRect(0, 0, 1024, 384);
 
   // Barra superior estilo casco de QB
-  g.fillStyle = 'rgba(8, 22, 14, 0.84)';
+  g.fillStyle = 'rgba(8, 22, 14, 0.86)';
   g.strokeStyle = '#f2c94c';
   g.lineWidth = 4;
   g.beginPath();
-  g.roundRect(16, 10, 992, 108, 16);
+  g.roundRect(16, 10, 992, 126, 16);
   g.fill();
   g.stroke();
 
   g.fillStyle = '#f2c94c';
   g.font = 'bold 30px Arial';
   g.textAlign = 'left';
-  g.fillText(scoreText, 40, 52);
+  g.fillText(scoreText, 40, 48);
 
   g.fillStyle = '#f4f6f0';
   g.font = 'bold 26px Arial';
   g.textAlign = 'right';
-  g.fillText(downText, 984, 52);
+  g.fillText(downText, 984, 48);
 
   g.fillStyle = '#cfe5d8';
   g.font = '24px Arial';
   g.textAlign = 'left';
-  g.fillText(playText, 40, 94);
+  g.fillText(playText, 40, 88);
 
   if (targetLabel) {
     g.fillStyle = '#f2c94c';
     g.font = 'bold 24px Arial';
     g.textAlign = 'right';
-    g.fillText(`OBJETIVO: ${targetLabel}`, 984, 94);
+    g.fillText(`OBJETIVO: ${targetLabel}`, 984, 88);
   }
 
-  if (bannerText) {
-    g.fillStyle = 'rgba(8, 22, 14, 0.9)';
+  if (hintText) {
+    g.fillStyle = '#a8cbb7';
+    g.font = '20px Arial';
+    g.textAlign = 'left';
+    g.fillText(hintText, 40, 120);
+  }
+
+  // Selector de jugadas visual en VR durante PRESNAP
+  if (G.phase === 'PRESNAP' && !paused) {
+    g.fillStyle = 'rgba(8, 22, 14, 0.88)';
+    g.strokeStyle = 'rgba(242, 201, 76, 0.7)';
+    g.lineWidth = 3;
     g.beginPath();
-    g.roundRect(140, 134, 744, 96, 16);
+    g.roundRect(16, 148, 992, 118, 14);
+    g.fill();
+    g.stroke();
+
+    const cols = 3;
+    const cellW = 316, cellH = 44, startX = 32, startY = 160, gapX = 12, gapY = 10;
+    for (let id = 1; id <= 6; id++) {
+      const idx = id - 1;
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const cx = startX + col * (cellW + gapX);
+      const cy = startY + row * (cellH + gapY);
+      const active = G.play === id;
+
+      g.fillStyle = active ? '#f2c94c' : 'rgba(255, 255, 255, 0.08)';
+      g.beginPath();
+      g.roundRect(cx, cy, cellW, cellH, 8);
+      g.fill();
+
+      const p = PLAYBOOK[id];
+      g.fillStyle = active ? '#0f2a1a' : '#f4f6f0';
+      g.font = active ? 'bold 20px Arial' : '20px Arial';
+      g.textAlign = 'left';
+      g.fillText(`${id}. ${p.name} (${p.kind === 'run' ? 'CORRER' : 'PASE'})`, cx + 12, cy + 29);
+    }
+  }
+
+  // Banner central de eventos o pausa
+  const activeBanner = paused ? 'JUEGO EN PAUSA · Click Stick para continuar' : bannerText;
+  if (activeBanner) {
+    const bannerY = G.phase === 'PRESNAP' && !paused ? 278 : 158;
+    g.fillStyle = 'rgba(8, 22, 14, 0.92)';
+    g.strokeStyle = '#f2c94c';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.roundRect(92, bannerY, 840, 88, 16);
     g.fill();
     g.stroke();
 
     g.fillStyle = '#f2c94c';
-    g.font = '900 italic 38px Arial';
+    g.font = '900 italic 34px Arial';
     g.textAlign = 'center';
-    g.fillText(bannerText.replace(/\n/g, ' · '), 512, 194);
+    g.fillText(activeBanner.replace(/\n/g, ' · '), 512, bannerY + 56);
   }
 
   vrHudTex.needsUpdate = true;
@@ -855,11 +901,26 @@ function renderVRHud(scoreText, downText, playText, bannerText, targetLabel) {
 const controllers = [];
 const controllerGrips = [];
 const controllerModelFactory = new XRControllerModelFactory();
+let leftController = null;
 let rightController = null;
 let rightHandGrip = null;
 let aimedReceiverIndex = 6; // receptor al que apuntas con el mando derecho
 let vrSnapTurnCooldown = 0;
-let vrActionCooldown = 0;
+
+// Registro de estado previo de botones por mano para detectar flanco de subida limpio
+const prevVrButtons = { left: [], right: [] };
+
+function pulseController(handedness, intensity = 0.5, durationMs = 60) {
+  const session = renderer.xr.getSession();
+  if (!session) return;
+  for (const src of session.inputSources) {
+    if (handedness && src.handedness !== handedness) continue;
+    const actuator = src.gamepad?.hapticActuators?.[0];
+    if (actuator && typeof actuator.pulse === 'function') {
+      actuator.pulse(intensity, durationMs).catch(() => {});
+    }
+  }
+}
 
 function makeRayLine(colorHex = 0xf2c94c) {
   const geo = new THREE.BufferGeometry().setFromPoints([
@@ -868,6 +929,18 @@ function makeRayLine(colorHex = 0xf2c94c) {
   ]);
   const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.78 });
   return new THREE.Line(geo, mat);
+}
+
+function ensureStartedFromVR() {
+  if (!playing) {
+    playing = true;
+    keys.clear();
+    document.getElementById('inicio').classList.add('oculto');
+    btnPausa.hidden = false;
+    audio.play().catch(() => {});
+    startGame();
+  }
+  if (paused) setPaused(false);
 }
 
 for (let i = 0; i < 2; i++) {
@@ -882,24 +955,67 @@ for (let i = 0; i < 2; i++) {
   controllerGrips.push(grip);
 
   ctrl.addEventListener('connected', (e) => {
-    if (e.data && e.data.handedness === 'right') {
+    const hand = e.data?.handedness || (i === 0 ? 'left' : 'right');
+    ctrl.userData.handedness = hand;
+    if (hand === 'right') {
       rightController = ctrl;
       rightHandGrip = grip;
-    } else if (!rightController && i === 1) {
-      rightController = ctrl;
-      rightHandGrip = grip;
+    } else if (hand === 'left') {
+      leftController = ctrl;
     }
   });
 
+  ctrl.addEventListener('disconnected', () => {
+    if (ctrl === rightController) { rightController = null; rightHandGrip = null; }
+    if (ctrl === leftController) { leftController = null; }
+  });
+
+  // Gatillo (Trigger) en Meta Quest 3
   ctrl.addEventListener('selectstart', () => {
-    if (!playing || paused || vrActionCooldown > 0) return;
-    vrActionCooldown = 0.22;
+    if (!playing) ensureStartedFromVR();
+    if (paused) return;
+
+    const hand = ctrl.userData.handedness || (ctrl === rightController ? 'right' : 'left');
+
+    if (G.phase === 'FINAL') {
+      startGame();
+      pulseController(hand, 0.6, 80);
+      return;
+    }
 
     if (G.phase === 'PRESNAP') {
-      snap();
-    } else if (G.phase === 'LIVE' && G.kind === 'pass' && !G.caught && G.hasBall) {
-      // Lanza al receptor que estás apuntando con tu brazo/mando derecho
-      throwPass(aimedReceiverIndex);
+      if (hand === 'right') {
+        snap();
+        pulseController('right', 0.75, 90);
+      } else {
+        // Gatillo izquierdo en Presnap también cambia jugada si lo prefiere, o saca jugada si no hay derecho
+        if (!rightController) snap();
+        else selectPlay((G.play % 6) + 1);
+        pulseController('left', 0.4, 50);
+      }
+      return;
+    }
+
+    if (G.phase === 'LIVE' && G.kind === 'pass' && !G.caught && G.hasBall && !G.thrown) {
+      if (hand === 'right') {
+        throwPass(aimedReceiverIndex);
+        pulseController('right', 0.85, 110);
+      } else {
+        // Gatillo izquierdo: pase rápido a Slot (SWR)
+        throwPass(9);
+        pulseController('left', 0.7, 90);
+      }
+    }
+  });
+
+  // Grip (Botón lateral) en Meta Quest 3
+  ctrl.addEventListener('squeezestart', () => {
+    if (!playing || paused) return;
+    const hand = ctrl.userData.handedness || (ctrl === rightController ? 'right' : 'left');
+    if (G.phase === 'PRESNAP') {
+      if (hand === 'right') fieldGoal();
+      else punt();
+      pulseController(hand, 0.6, 80);
     }
   });
 }
@@ -908,28 +1024,33 @@ for (let i = 0; i < 2; i++) {
 const aimOrigin = new THREE.Vector3();
 const aimDir = new THREE.Vector3();
 const toMate = new THREE.Vector3();
+const flatAim = new THREE.Vector3();
 
 function updateReceiverAiming() {
-  const receiverIndices = [6, 7, 8, 9]; // WR1, WR2, TE, Slot
-  receiverIndices.forEach(idx => { mates[idx].targetRing.visible = false; });
+  const allReceiverIndices = [5, 6, 7, 8, 9]; // HB, WR1, WR2, TE, Slot
+  allReceiverIndices.forEach(idx => { mates[idx].targetRing.visible = false; });
 
-  if (!renderer.xr.isPresenting || G.phase !== 'LIVE' || G.kind !== 'pass' || G.caught || !G.hasBall) {
+  if (!renderer.xr.isPresenting || G.phase !== 'LIVE' || G.kind !== 'pass' || G.caught || !G.hasBall || G.thrown) {
     return null;
   }
 
+  const eligibleIndices = G.play === 2 ? [5, 6, 7, 8, 9] : [6, 7, 8, 9, 5];
   const pointer = rightController || controllers[1] || controllers[0];
   pointer.getWorldPosition(aimOrigin);
-  pointer.getWorldDirection(aimDir).negate(); // dirección hacia adelante del control Quest
+  pointer.getWorldDirection(aimDir).negate(); // -Z es la dirección frontal del control Quest 3
 
-  let bestIdx = 6;
-  let bestScore = -1;
+  flatAim.set(aimDir.x, 0, aimDir.z);
+  if (flatAim.lengthSq() < 1e-5) flatAim.set(1, 0, 0);
+  flatAim.normalize();
 
-  for (const idx of receiverIndices) {
+  let bestIdx = eligibleIndices[0];
+  let bestScore = -2;
+
+  for (const idx of eligibleIndices) {
     const r = mates[idx];
     toMate.set(r.b.position.x - aimOrigin.x, 0, r.b.position.z - aimOrigin.z);
     if (toMate.lengthSq() < 1e-4) continue;
     toMate.normalize();
-    const flatAim = new THREE.Vector3(aimDir.x, 0, aimDir.z).normalize();
     const alignment = flatAim.dot(toMate); // 1.0 = apuntando directo al receptor
     if (alignment > bestScore) {
       bestScore = alignment;
@@ -946,8 +1067,8 @@ renderer.xr.addEventListener('sessionstart', () => {
   vrStatusEl.textContent = 'ACTIVO · QB 1ª Persona';
   player.visible = false;   // ocultamos el avatar propio para vista limpia desde el casco
   vrHudMesh.visible = true; // activamos HUD en el visor
-  scene.add(camera);        // Three.js WebXR maneja camera dentro de xrRig
   xrRig.add(camera);
+  ensureStartedFromVR();
   snapCamera();
 });
 
@@ -955,14 +1076,21 @@ renderer.xr.addEventListener('sessionend', () => {
   vrStatusEl.textContent = 'listo';
   player.visible = true;
   vrHudMesh.visible = false;
+  xrRig.rotation.set(0, 0, 0);
   scene.add(camera);
   snapCamera();
 });
 
+function justPressed(hand, gp, btnIdx) {
+  const pressed = Boolean(gp.buttons[btnIdx]?.pressed);
+  const prev = Boolean(prevVrButtons[hand][btnIdx]);
+  prevVrButtons[hand][btnIdx] = pressed;
+  return pressed && !prev;
+}
+
 function updateVRControllers(dt) {
   if (!renderer.xr.isPresenting) return;
   vrSnapTurnCooldown = Math.max(0, vrSnapTurnCooldown - dt);
-  vrActionCooldown = Math.max(0, vrActionCooldown - dt);
 
   const session = renderer.xr.getSession();
   if (!session) return;
@@ -975,29 +1103,83 @@ function updateVRControllers(dt) {
     const gp = src.gamepad;
     if (!gp) continue;
 
+    const hand = src.handedness === 'left' || src.handedness === 'right' ? src.handedness : null;
+
+    // En Meta Quest 3 (xr-standard), el thumbstick está en axes[2] y axes[3]
     const axX = Math.abs(gp.axes[2] || 0) > 0.15 ? gp.axes[2] : (Math.abs(gp.axes[0] || 0) > 0.15 ? gp.axes[0] : 0);
     const axY = Math.abs(gp.axes[3] || 0) > 0.15 ? gp.axes[3] : (Math.abs(gp.axes[1] || 0) > 0.15 ? gp.axes[1] : 0);
 
-    if (src.handedness === 'left') {
+    if (hand === 'left') {
       moveX += axX;
       moveZ += axY;
-    } else if (src.handedness === 'right') {
+    } else if (hand === 'right') {
       turnX += axX;
     }
 
-    // Botón A / X (índice 4): cambiar jugada en PRESNAP o pase rápido a WR1 en LIVE
-    if (gp.buttons[4]?.pressed && vrActionCooldown <= 0) {
-      vrActionCooldown = 0.28;
-      if (G.phase === 'PRESNAP') selectPlay((G.play % 6) + 1);
-      else if (G.phase === 'LIVE' && G.kind === 'pass') throwPass(6);
+    if (!hand) continue;
+
+    // Click de Stick (buttons[3]): Pausar / Reanudar en VR
+    if (justPressed(hand, gp, 3) && playing && G.phase !== 'FINAL') {
+      setPaused(!paused);
+      pulseController(hand, 0.4, 50);
+      return;
     }
-    // Botón B / Y (índice 5): pedir SNAP en PRESNAP o pase rápido a WR2 en LIVE
-    if (gp.buttons[5]?.pressed && vrActionCooldown <= 0) {
-      vrActionCooldown = 0.28;
-      if (G.phase === 'PRESNAP') snap();
-      else if (G.phase === 'LIVE' && G.kind === 'pass') throwPass(7);
+
+    if (paused) continue;
+
+    if (hand === 'right') {
+      // Botón A (buttons[4]): SNAP en PRESNAP | Saltar en LIVE/KICKOFF | Reiniciar en FINAL
+      if (justPressed('right', gp, 4)) {
+        if (!playing) {
+          ensureStartedFromVR();
+        } else if (G.phase === 'FINAL') {
+          startGame();
+          pulseController('right', 0.6, 80);
+        } else if (G.phase === 'PRESNAP') {
+          snap();
+          pulseController('right', 0.75, 90);
+        } else if (canMove() && !jumping && pBody.position.y < 1.15) {
+          pBody.velocity.y = 8; jumping = true; jumpTime = 0;
+          pulseController('right', 0.45, 50);
+        }
+      }
+
+      // Botón B (buttons[5]): Siguiente jugada en PRESNAP | Pase rápido a TE en LIVE
+      if (justPressed('right', gp, 5)) {
+        if (G.phase === 'PRESNAP') {
+          selectPlay((G.play % 6) + 1);
+          pulseController('right', 0.35, 40);
+        } else if (G.phase === 'LIVE' && G.kind === 'pass') {
+          throwPass(8); // TE
+          pulseController('right', 0.8, 100);
+        }
+      }
+    } else if (hand === 'left') {
+      // Botón X (buttons[4]): Jugada anterior en PRESNAP | Pase rápido a WR1 en LIVE
+      if (justPressed('left', gp, 4)) {
+        if (G.phase === 'PRESNAP') {
+          selectPlay(((G.play + 4) % 6) + 1);
+          pulseController('left', 0.35, 40);
+        } else if (G.phase === 'LIVE' && G.kind === 'pass') {
+          throwPass(6); // WR1
+          pulseController('left', 0.8, 100);
+        }
+      }
+
+      // Botón Y (buttons[5]): Siguiente jugada en PRESNAP | Pase rápido a WR2 en LIVE
+      if (justPressed('left', gp, 5)) {
+        if (G.phase === 'PRESNAP') {
+          selectPlay((G.play % 6) + 1);
+          pulseController('left', 0.35, 40);
+        } else if (G.phase === 'LIVE' && G.kind === 'pass') {
+          throwPass(7); // WR2
+          pulseController('left', 0.8, 100);
+        }
+      }
     }
   }
+
+  if (paused || !playing) return;
 
   // Giro escalonado (Snap-Turn 45°) con stick derecho
   if (Math.abs(turnX) > 0.45 && vrSnapTurnCooldown <= 0) {
@@ -1021,7 +1203,7 @@ function updateVRControllers(dt) {
       .addScaledVector(forward, -moveZ);
     if (wish.length() > 1) wish.normalize();
 
-    const spd = SPEEDS.run * 0.85;
+    const spd = SPEEDS.run * 0.88;
     pBody.velocity.x = wish.x * spd;
     pBody.velocity.z = wish.z * spd;
     if (wish.lengthSq() > 0.01) heading = Math.atan2(wish.x, wish.z);
@@ -1092,12 +1274,22 @@ function updateHUD(aimedPosLabel = null) {
 
   const p = PLAYBOOK[G.play];
   let h = '';
-  if (G.phase === 'KICKOFF') h = 'Corre hacia el balón para atraparlo (Stick Izq / W)';
-  else if (G.phase === 'PRESNAP') h = `Jugada [${G.play}] ${p.name} — Botón A / 1–6 · Gatillo / Enter: SNAP`;
-  else if (G.phase === 'LIVE') {
+  let vrHint = '';
+  if (G.phase === 'KICKOFF') {
+    h = 'Corre hacia el balón para atraparlo (Stick Izq / W)';
+    vrHint = 'Stick Izq: corre hacia el balón para atraparlo';
+  } else if (G.phase === 'PRESNAP') {
+    h = `Jugada [${G.play}] ${p.name} — B/X o 1–6: cambiar · Botón A / Gatillo Der / Enter: SNAP`;
+    vrHint = 'B/X: cambiar jugada · Botón A o Gatillo Der: SNAP · Grip Der/Izq: FG/Punt';
+  } else if (G.phase === 'LIVE') {
     h = p.kind === 'pass' && !G.caught && G.hasBall
-      ? `${p.name} — Apunta al receptor + Gatillo Der (o F/G/H/J)`
+      ? `${p.name} — Apunta al receptor + Gatillo Der (o X/Y/B/Gatillo Izq · F/G/H/J)`
       : `${p.name} — Stick Izq / W: correr · Stick Der / Q/E: girar`;
+    vrHint = p.kind === 'pass' && !G.caught && G.hasBall
+      ? 'Apunta + Gatillo Der (o X: WR1, Y: WR2, B: TE, Gatillo Izq: Slot) · A: Saltar'
+      : 'Stick Izq: correr · Stick Der: girar · A: Saltar';
+  } else if (G.phase === 'FINAL') {
+    vrHint = 'Presiona Botón A o Gatillo Derecho para jugar de nuevo';
   }
   setText(ui.pistas, h);
 
@@ -1107,7 +1299,8 @@ function updateHUD(aimedPosLabel = null) {
       dd,
       `Jugada ${G.play}: ${p.name} (${p.kind.toUpperCase()})`,
       ui.aviso.hidden ? '' : ui.aviso.textContent,
-      aimedPosLabel
+      aimedPosLabel,
+      vrHint
     );
   }
 }
@@ -1281,7 +1474,7 @@ function snap() {
 }
 function throwPass(receiverIndex) {
   if (G.phase !== 'LIVE' || G.kind !== 'pass' || !G.hasBall || G.thrown || G.caught) return;
-  const r = (G.play === 2 && receiverIndex === 6) ? mates[5] : mates[receiverIndex];
+  const r = (G.play === 2 && receiverIndex === 6 && !renderer.xr.isPresenting) ? mates[5] : mates[receiverIndex];
   if (!r) return;
 
   // Origen del pase: si estamos en VR sale desde la mano derecha; en escritorio desde el hombro del QB
@@ -1332,9 +1525,9 @@ function endPlay(kind, tackler = null) {
   G.phase = 'DEAD'; G.result = kind; keys.clear(); jumping = false; G.thrown = false;
   for (const a of allAI) { a.b.velocity.set(0, 0, 0); }
 
-  if (kind === 'td') playSFX('td');
-  else if (kind === 'complete' || kind === 'int') playSFX('catch');
-  else if (kind === 'tackle' || kind === 'sack') playSFX('tackle');
+  if (kind === 'td') { playSFX('td'); pulseController(null, 0.9, 180); }
+  else if (kind === 'complete' || kind === 'int') { playSFX('catch'); pulseController(null, 0.5, 80); }
+  else if (kind === 'tackle' || kind === 'sack') { playSFX('tackle'); pulseController(null, 0.95, 200); }
 
   if (tackler) {
     const faceAngle = Math.atan2(pBody.position.x - tackler.b.position.x, pBody.position.z - tackler.b.position.z);
@@ -1399,7 +1592,7 @@ function afterPlay(next) {
 function finish() {
   G.phase = 'FINAL'; hideMarkers();
   const r = G.home > G.away ? '¡Ganaste!' : G.home < G.away ? 'Perdiste' : 'Empate';
-  say(`FINAL ${G.home}–${G.away}\n${r}\nPresiona R para jugar de nuevo`, 0);
+  say(`FINAL ${G.home}–${G.away}\n${r}\nPulsa A / R para jugar de nuevo`, 0);
 }
 function startGame() {
   Object.assign(G, { home: 0, away: 0, quarter: 1, clock: QUARTER_SECONDS, play: 1 });
@@ -1498,6 +1691,7 @@ function updateGame(dt) {
         heading = targetHeading = Math.atan2(b.x - px, b.z - pz);
         triggerPlayerAction('catch', 0.8);
         playSFX('catch');
+        pulseController(null, 0.55, 80);
         say('¡Balón atrapado! ¡Corre!', 1500);
       } else if (G.timer > 12) { G.phase = 'SIM'; say('Touchback: balón en la yarda 25', 2200); schedule(() => startDrive(25), 2.4); }
     }
@@ -1567,7 +1761,7 @@ const btnMusica = document.getElementById('btn-musica');
 function setPaused(v) {
   paused = v; keys.clear();
   pausaEl.classList.toggle('oculto', !v);
-  if (v) document.getElementById('btn-continuar').focus();
+  if (v && !renderer.xr.isPresenting) document.getElementById('btn-continuar').focus();
 }
 function toggleMute() {
   audio.muted = !audio.muted;
@@ -1577,7 +1771,9 @@ btnPausa.addEventListener('click', () => setPaused(true));
 document.getElementById('btn-continuar').addEventListener('click', () => setPaused(false));
 btnMusica.addEventListener('click', toggleMute);
 document.getElementById('btn-reiniciar').addEventListener('click', () => location.reload());
-addEventListener('blur', () => { if (playing && !paused && G.phase !== 'FINAL') setPaused(true); });
+addEventListener('blur', () => {
+  if (!renderer.xr.isPresenting && playing && !paused && G.phase !== 'FINAL') setPaused(true);
+});
 
 addEventListener('keydown', (e) => {
   if (!playing) return;
@@ -1629,9 +1825,7 @@ function renderLoop() {
   pBody.velocity.x = dir.x * speed;
   pBody.velocity.z = dir.z * speed;
 
-  if (!paused && playing) {
-    updateVRControllers(dt);
-  }
+  updateVRControllers(dt);
 
   const [bx, bz] = enforceNavBoundary(pBody.position.x, pBody.position.z);
   pBody.position.x = bx;

@@ -30,7 +30,7 @@ body {
   position: fixed;
   bottom: 14px;
   right: 14px;
-  z-index: 6;
+  z-index: 12;
 }
 
 #vr-btn-container button {
@@ -103,6 +103,7 @@ ul {
 .overlay.oculto {
   opacity: 0;
   visibility: hidden;
+  pointer-events: none;
 }
 
 .panel {

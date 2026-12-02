@@ -10,7 +10,7 @@ import * as CANNON from 'cannon-es';
 const K = 1.6;
 const FIELD_L = 110 * K, FIELD_W = 53 * K;
 const GL = 45 * K, SL = 26.5 * K;
-const BALL_G = 14;
+const BALL_G = 10;
 const CHAR_SCALE = 0.011;
 const NAV_BOUND_RADIUS = 88 * K; // límite invisible de navegación
 
@@ -260,40 +260,6 @@ function enforceNavBoundary(x, z) {
   return [x, z];
 }
 
-/* ============ TEXTURA PROCEDURAL DE BALÓN NFL (COSTURAS Y FRANJAS) ============ */
-function nflBallTexture() {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 256;
-  const g = c.getContext('2d');
-
-  // Cuero marrón texturizado
-  g.fillStyle = '#733818';
-  g.fillRect(0, 0, 512, 256);
-  for (let i = 0; i < 3000; i++) {
-    const x = (i * 97) % 512;
-    const y = (i * 53) % 256;
-    g.fillStyle = i % 2 === 0 ? 'rgba(40,16,5,0.22)' : 'rgba(155,88,42,0.16)';
-    g.fillRect(x, y, 2, 2);
-  }
-
-  // Franjas blancas cerca de las puntas (U = eje longitudinal X de la esfera)
-  g.fillStyle = '#f4f6f0';
-  g.fillRect(62, 0, 14, 256);
-  g.fillRect(436, 0, 14, 256);
-
-  // Costuras blancas (laces) para notar claramente la espiral
-  g.fillStyle = '#ffffff';
-  g.fillRect(184, 122, 144, 12);
-  for (let lx = 196; lx <= 316; lx += 18) {
-    g.fillRect(lx, 102, 7, 52);
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
 /* ============ OBJETOS 3D DEL ESCENARIO ============ */
 const ambientProps = [];
 const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.9 });
@@ -324,7 +290,7 @@ function addBush(x, z, s = 1) {
   [-92, 48, 1.0], [-70, 52, 1.2], [70, 52, 0.95], [92, 48, 1.1],
 ].forEach(([x, z, s]) => addBush(x, z, s));
 
-const propBallMat = new THREE.MeshStandardMaterial({ map: nflBallTexture(), roughness: 0.55, metalness: 0.08 });
+const propBallMat = new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: 0.6, metalness: 0.1 });
 [[-GL - 8 * K, -SL - 4 * K], [GL + 8 * K, -SL - 4 * K], [-GL - 8 * K, SL + 4 * K], [GL + 8 * K, SL + 4 * K]].forEach(([bx, bz], idx) => {
   const m = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), propBallMat);
   m.scale.set(1.7, 1, 1); m.position.set(bx, 1.8, bz); m.castShadow = true; scene.add(m);
@@ -396,11 +362,10 @@ world.addContactMaterial(new CANNON.ContactMaterial(noFric, groundMat, { frictio
 world.addContactMaterial(new CANNON.ContactMaterial(noFric, noFric, { friction: 0, restitution: 0 }));
 
 const ballMesh = new THREE.Mesh(
-  new THREE.SphereGeometry(0.18, 24, 16),
-  new THREE.MeshStandardMaterial({ map: nflBallTexture(), roughness: 0.52, metalness: 0.06 })
+  new THREE.SphereGeometry(0.17, 20, 14),
+  new THREE.MeshStandardMaterial({ color: 0x6b3a1e, roughness: 0.7 })
 );
-ballMesh.scale.set(1.78, 1, 1);
-ballMesh.frustumCulled = false;
+ballMesh.scale.set(1.75, 1, 1);
 const ball = addDynamic(ballMesh, new CANNON.Sphere(0.22), 0.45, [0, 0.5, 0]);
 ball.material = ballPhys; ball.linearDamping = 0.03; ball.angularDamping = 0.7;
 world.addEventListener('preStep', () => {
@@ -549,7 +514,7 @@ function makeAIUnit(team, colorHex, scale = 1) {
   // Aro indicador bajo receptores para apuntar en VR
   const targetRing = new THREE.Mesh(
     new THREE.RingGeometry(0.75, 1.15, 24),
-    new THREE.MeshBasicMaterial({ color: 0xf5c842, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+    new THREE.MeshBasicMaterial({ color: 0xf2c94c, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
   );
   targetRing.rotation.x = -Math.PI / 2;
   targetRing.position.y = 0.08;
@@ -832,78 +797,56 @@ vrHudMesh.visible = false;
 camera.add(vrHudMesh);
 
 let lastVrHudSig = '';
-function renderVRHud(qtStr, downText, playText, bannerText, targetLabel, hintText) {
-  const sig = `${G.home}|${G.away}|${qtStr}|${downText}|${playText}|${bannerText}|${targetLabel}|${hintText}|${G.phase}|${G.play}|${paused}`;
+function renderVRHud(scoreText, downText, playText, bannerText, targetLabel, hintText) {
+  const sig = `${scoreText}|${downText}|${playText}|${bannerText}|${targetLabel}|${hintText}|${G.phase}|${G.play}|${paused}`;
   if (sig === lastVrHudSig) return;
   lastVrHudSig = sig;
 
   const g = vrHudCtx;
   g.clearRect(0, 0, 1024, 384);
 
-  // Marcador Broadcast superior estilo NFL
-  g.fillStyle = 'rgba(8, 18, 13, 0.9)';
-  g.strokeStyle = 'rgba(245, 200, 66, 0.75)';
-  g.lineWidth = 3;
+  // Barra superior estilo casco de QB
+  g.fillStyle = 'rgba(8, 22, 14, 0.86)';
+  g.strokeStyle = '#f2c94c';
+  g.lineWidth = 4;
   g.beginPath();
   g.roundRect(16, 10, 992, 126, 16);
   g.fill();
   g.stroke();
 
-  // Barras de equipo
-  g.fillStyle = '#c92536';
-  g.fillRect(24, 20, 10, 54);
-  g.fillStyle = '#1d4eb8';
-  g.fillRect(990, 20, 10, 54);
-
-  g.fillStyle = '#f4f7f2';
-  g.font = 'bold 22px Arial';
+  g.fillStyle = '#f2c94c';
+  g.font = 'bold 30px Arial';
   g.textAlign = 'left';
-  g.fillText('LOCAL', 46, 44);
-  g.fillStyle = '#f5c842';
-  g.font = 'bold 38px Arial';
-  g.fillText(String(G.home), 132, 54);
+  g.fillText(scoreText, 40, 48);
 
-  g.fillStyle = '#f4f7f2';
-  g.font = 'bold 22px Arial';
+  g.fillStyle = '#f4f6f0';
+  g.font = 'bold 26px Arial';
   g.textAlign = 'right';
-  g.fillText('VISITANTE', 976, 44);
-  g.fillStyle = '#f5c842';
-  g.font = 'bold 38px Arial';
-  g.fillText(String(G.away), 846, 54);
+  g.fillText(downText, 984, 48);
 
-  g.fillStyle = '#f4f7f2';
-  g.font = 'bold 28px Arial';
-  g.textAlign = 'center';
-  g.fillText(qtStr, 512, 42);
-
-  g.fillStyle = '#f5c842';
-  g.font = 'bold 23px Arial';
-  g.fillText(downText, 512, 72);
-
-  // Línea inferior del HUD: jugada + objetivo + pista
   g.fillStyle = '#cfe5d8';
-  g.font = '22px Arial';
+  g.font = '24px Arial';
   g.textAlign = 'left';
-  g.fillText(playText, 40, 106);
+  g.fillText(playText, 40, 88);
 
   if (targetLabel) {
-    g.fillStyle = '#f5c842';
-    g.font = 'bold 23px Arial';
+    g.fillStyle = '#f2c94c';
+    g.font = 'bold 24px Arial';
     g.textAlign = 'right';
-    g.fillText(`OBJETIVO: ${targetLabel}`, 984, 106);
+    g.fillText(`OBJETIVO: ${targetLabel}`, 984, 88);
   }
 
   if (hintText) {
-    g.fillStyle = '#9fc2ae';
-    g.font = '18px Arial';
+    g.fillStyle = '#a8cbb7';
+    g.font = '20px Arial';
     g.textAlign = 'left';
-    g.fillText(hintText, 40, 128);
+    g.fillText(hintText, 40, 120);
   }
 
   // Selector de jugadas visual en VR durante PRESNAP
   if (G.phase === 'PRESNAP' && !paused) {
-    g.fillStyle = 'rgba(8, 18, 13, 0.9)';
-    g.strokeStyle = 'rgba(245, 200, 66, 0.65)';
+    g.fillStyle = 'rgba(8, 22, 14, 0.88)';
+    g.strokeStyle = 'rgba(242, 201, 76, 0.7)';
     g.lineWidth = 3;
     g.beginPath();
     g.roundRect(16, 148, 992, 118, 14);
@@ -920,13 +863,13 @@ function renderVRHud(qtStr, downText, playText, bannerText, targetLabel, hintTex
       const cy = startY + row * (cellH + gapY);
       const active = G.play === id;
 
-      g.fillStyle = active ? '#f5c842' : 'rgba(255, 255, 255, 0.08)';
+      g.fillStyle = active ? '#f2c94c' : 'rgba(255, 255, 255, 0.08)';
       g.beginPath();
       g.roundRect(cx, cy, cellW, cellH, 8);
       g.fill();
 
       const p = PLAYBOOK[id];
-      g.fillStyle = active ? '#09170f' : '#f4f7f2';
+      g.fillStyle = active ? '#0f2a1a' : '#f4f6f0';
       g.font = active ? 'bold 20px Arial' : '20px Arial';
       g.textAlign = 'left';
       g.fillText(`${id}. ${p.name} (${p.kind === 'run' ? 'CORRER' : 'PASE'})`, cx + 12, cy + 29);
@@ -937,15 +880,15 @@ function renderVRHud(qtStr, downText, playText, bannerText, targetLabel, hintTex
   const activeBanner = paused ? 'JUEGO EN PAUSA · Click Stick para continuar' : bannerText;
   if (activeBanner) {
     const bannerY = G.phase === 'PRESNAP' && !paused ? 278 : 158;
-    g.fillStyle = 'rgba(8, 18, 13, 0.94)';
-    g.strokeStyle = '#f5c842';
+    g.fillStyle = 'rgba(8, 22, 14, 0.92)';
+    g.strokeStyle = '#f2c94c';
     g.lineWidth = 4;
     g.beginPath();
     g.roundRect(92, bannerY, 840, 88, 16);
     g.fill();
     g.stroke();
 
-    g.fillStyle = '#f5c842';
+    g.fillStyle = '#f2c94c';
     g.font = '900 italic 34px Arial';
     g.textAlign = 'center';
     g.fillText(activeBanner.replace(/\n/g, ' · '), 512, bannerY + 56);
@@ -979,7 +922,7 @@ function pulseController(handedness, intensity = 0.5, durationMs = 60) {
   }
 }
 
-function makeRayLine(colorHex = 0xf5c842) {
+function makeRayLine(colorHex = 0xf2c94c) {
   const geo = new THREE.BufferGeometry().setFromPoints([
     new THREE.Vector3(0, 0, 0),
     new THREE.Vector3(0, 0, -18)
@@ -1045,6 +988,7 @@ for (let i = 0; i < 2; i++) {
         snap();
         pulseController('right', 0.75, 90);
       } else {
+        // Gatillo izquierdo en Presnap también cambia jugada si lo prefiere, o saca jugada si no hay derecho
         if (!rightController) snap();
         else selectPlay((G.play % 6) + 1);
         pulseController('left', 0.4, 50);
@@ -1057,7 +1001,8 @@ for (let i = 0; i < 2; i++) {
         throwPass(aimedReceiverIndex);
         pulseController('right', 0.85, 110);
       } else {
-        throwPass(9); // Gatillo izquierdo: Slot (SWR)
+        // Gatillo izquierdo: pase rápido a Slot (SWR)
+        throwPass(9);
         pulseController('left', 0.7, 90);
       }
     }
@@ -1106,7 +1051,7 @@ function updateReceiverAiming() {
     toMate.set(r.b.position.x - aimOrigin.x, 0, r.b.position.z - aimOrigin.z);
     if (toMate.lengthSq() < 1e-4) continue;
     toMate.normalize();
-    const alignment = flatAim.dot(toMate);
+    const alignment = flatAim.dot(toMate); // 1.0 = apuntando directo al receptor
     if (alignment > bestScore) {
       bestScore = alignment;
       bestIdx = idx;
@@ -1120,8 +1065,8 @@ function updateReceiverAiming() {
 
 renderer.xr.addEventListener('sessionstart', () => {
   vrStatusEl.textContent = 'ACTIVO · QB 1ª Persona';
-  player.visible = false;   // ocultamos el cuerpo del avatar para vista limpia; el balón en mano sigue visible
-  vrHudMesh.visible = true;
+  player.visible = false;   // ocultamos el avatar propio para vista limpia desde el casco
+  vrHudMesh.visible = true; // activamos HUD en el visor
   xrRig.add(camera);
   ensureStartedFromVR();
   snapCamera();
@@ -1160,6 +1105,7 @@ function updateVRControllers(dt) {
 
     const hand = src.handedness === 'left' || src.handedness === 'right' ? src.handedness : null;
 
+    // En Meta Quest 3 (xr-standard), el thumbstick está en axes[2] y axes[3]
     const axX = Math.abs(gp.axes[2] || 0) > 0.15 ? gp.axes[2] : (Math.abs(gp.axes[0] || 0) > 0.15 ? gp.axes[0] : 0);
     const axY = Math.abs(gp.axes[3] || 0) > 0.15 ? gp.axes[3] : (Math.abs(gp.axes[1] || 0) > 0.15 ? gp.axes[1] : 0);
 
@@ -1278,8 +1224,7 @@ const PLAYBOOK = {
 const G = {
   phase: 'MENU', home: 0, away: 0, quarter: 1, clock: QUARTER_SECONDS, down: 1, spot: 25, ltg: 35,
   play: 1, kind: '', hasBall: false, thrown: false, caught: false, target: null, contested: false,
-  t: 0, throwTime: 0, spiralSpin: 0, passTargetX: 0, passTargetZ: 0,
-  timer: 0, startX: 0, endX: 0, result: '', pending: null
+  t: 0, timer: 0, startX: 0, endX: 0, result: '', pending: null
 };
 const yx = y => y * 0.9 * K - GL;
 const xy = x => (x + GL) / (0.9 * K);
@@ -1312,67 +1257,45 @@ function syncPlaybookUI() {
   setText(ui.pbActual, `${G.play} · ${p.name} (${p.kind.toUpperCase()})`);
   ui.pbSlots.forEach(b => b.classList.toggle('activo', +b.dataset.play === G.play));
 }
-
-function setActionChips(chips) {
-  const html = chips
-    .map(([key, label]) => `<span class="accion-chip"><strong>${key}</strong> ${label}</span>`)
-    .join('');
-  if (ui.pistas.innerHTML !== html) ui.pistas.innerHTML = html;
-}
-
 function updateHUD(aimedPosLabel = null) {
   setText(ui.pl, G.home); setText(ui.pv, G.away);
   const t = Math.ceil(G.clock);
-  const qtStr = `Q${G.quarter} · ${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  const qtStr = `Q${G.quarter}  ${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   setText(ui.qt, qtStr);
 
-  let dd = 'Preparando partido';
-  if (G.phase === 'KICKOFF') dd = 'Kickoff · 11 vs 11';
+  let dd = '—';
+  if (G.phase === 'KICKOFF') dd = 'Kickoff (11 vs 11)';
   else if (['PRESNAP', 'LIVE', 'DEAD'].includes(G.phase)) {
-    const togo = G.ltg >= 100 ? 'GOL' : Math.max(1, Math.round(G.ltg - G.spot));
+    const togo = G.ltg >= 100 ? 'gol' : Math.max(1, Math.round(G.ltg - G.spot));
     dd = `${['1º', '2º', '3º', '4º'][clamp(G.down, 1, 4) - 1]} y ${togo} · ${G.spot <= 50 ? 'Propia ' + G.spot : 'Rival ' + (100 - G.spot)}`;
-  } else if (G.phase === 'SIM') dd = 'Cambio de posesión';
-  else if (G.phase === 'FINAL') dd = 'Partido finalizado';
+  }
   setText(ui.dd, dd);
   syncPlaybookUI();
 
   const p = PLAYBOOK[G.play];
+  let h = '';
   let vrHint = '';
   if (G.phase === 'KICKOFF') {
-    setActionChips([['Stick Izq / W', 'Atrapar balón'], ['A / Espacio', 'Saltar']]);
+    h = 'Corre hacia el balón para atraparlo (Stick Izq / W)';
     vrHint = 'Stick Izq: corre hacia el balón para atraparlo';
   } else if (G.phase === 'PRESNAP') {
-    setActionChips([
-      ['A / Gatillo Der / Enter', 'Snap'],
-      ['B / X / 1–6', `Jugada (${p.name})`],
-      ['Grip Der / K', 'Gol de campo'],
-      ['Grip Izq / U', 'Despeje']
-    ]);
+    h = `Jugada [${G.play}] ${p.name} — B/X o 1–6: cambiar · Botón A / Gatillo Der / Enter: SNAP`;
     vrHint = 'B/X: cambiar jugada · Botón A o Gatillo Der: SNAP · Grip Der/Izq: FG/Punt';
   } else if (G.phase === 'LIVE') {
-    if (p.kind === 'pass' && !G.caught && G.hasBall) {
-      setActionChips([
-        ['Gatillo Der', 'Lanzar al apuntar'],
-        ['X / F', 'WR1'],
-        ['Y / G', 'WR2'],
-        ['B / H', 'TE'],
-        ['Gatillo Izq / J', 'Slot']
-      ]);
-      vrHint = 'Apunta + Gatillo Der (o X: WR1, Y: WR2, B: TE, Gatillo Izq: Slot) · A: Saltar';
-    } else {
-      setActionChips([['Stick Izq / W', 'Correr'], ['Stick Der / Q E', 'Girar'], ['A / Espacio', 'Saltar']]);
-      vrHint = 'Stick Izq: correr · Stick Der: girar · A: Saltar';
-    }
+    h = p.kind === 'pass' && !G.caught && G.hasBall
+      ? `${p.name} — Apunta al receptor + Gatillo Der (o X/Y/B/Gatillo Izq · F/G/H/J)`
+      : `${p.name} — Stick Izq / W: correr · Stick Der / Q/E: girar`;
+    vrHint = p.kind === 'pass' && !G.caught && G.hasBall
+      ? 'Apunta + Gatillo Der (o X: WR1, Y: WR2, B: TE, Gatillo Izq: Slot) · A: Saltar'
+      : 'Stick Izq: correr · Stick Der: girar · A: Saltar';
   } else if (G.phase === 'FINAL') {
-    setActionChips([['Botón A / R', 'Jugar de nuevo']]);
     vrHint = 'Presiona Botón A o Gatillo Derecho para jugar de nuevo';
-  } else {
-    setActionChips([]);
   }
+  setText(ui.pistas, h);
 
   if (renderer.xr.isPresenting) {
     renderVRHud(
-      qtStr,
+      `LOCAL ${G.home} - ${G.away} VIS  |  ${qtStr}`,
       dd,
       `Jugada ${G.play}: ${p.name} (${p.kind.toUpperCase()})`,
       ui.aviso.hidden ? '' : ui.aviso.textContent,
@@ -1473,36 +1396,10 @@ function carryBall() {
   ball.type = CANNON.Body.KINEMATIC; ball.mass = 0; ball.updateMassProperties();
   ball.collisionResponse = false; ball.velocity.set(0, 0, 0); ball.angularVelocity.set(0, 0, 0);
 }
-function freeBall(damping = 0.03) {
+function freeBall() {
   G.hasBall = false;
   ball.type = CANNON.Body.DYNAMIC; ball.mass = 0.5; ball.updateMassProperties();
   ball.collisionResponse = true;
-  ball.linearDamping = damping;
-}
-
-// Calcula la posición de la mano derecha del Quarterback tanto en VR como en Escritorio
-const handBallPos = new THREE.Vector3();
-const handBallQuat = new THREE.Quaternion();
-const handLocalOffset = new THREE.Vector3(0.02, 0.03, -0.09);
-
-function getQBHandPose(outPos, outQuat) {
-  if (renderer.xr.isPresenting && rightHandGrip) {
-    rightHandGrip.getWorldPosition(outPos);
-    rightHandGrip.getWorldQuaternion(outQuat);
-    const offset = handLocalOffset.clone().applyQuaternion(outQuat);
-    outPos.add(offset);
-    return true;
-  }
-  // En escritorio: claramente visible en la mano derecha del QB (lado derecho + adelante)
-  const rightAngle = heading - Math.PI / 2;
-  outPos.set(
-    pBody.position.x + Math.sin(heading) * 0.52 + Math.sin(rightAngle) * 0.38,
-    pBody.position.y + 0.34,
-    pBody.position.z + Math.cos(heading) * 0.52 + Math.cos(rightAngle) * 0.38
-  );
-  const euler = new THREE.Euler(0, heading - Math.PI / 2, 0.25, 'YXZ');
-  outQuat.setFromEuler(euler);
-  return false;
 }
 
 // Orienta al Quarterback siempre mirando hacia el campo rival (+X) al formarse
@@ -1510,6 +1407,7 @@ function snapCamera() {
   const x = pBody.position.x, z = pBody.position.z;
   if (renderer.xr.isPresenting) {
     xrRig.position.set(x, 0, z);
+    // En Three.js -Z es adelante; rotar -PI/2 sobre Y alinea -Z con +X (zona rival)
     xrRig.rotation.y = -Math.PI / 2;
   } else {
     controls.target.set(x, 1.5, z);
@@ -1528,8 +1426,8 @@ function kickoffFormation() {
   snapCamera();
 }
 function startKickoff() {
-  hideMarkers(); freeBall(0.03); kickoffFormation();
-  Object.assign(G, { phase: 'KICKOFF', kind: 'return', timer: 0, caught: false, thrown: false, down: 1, t: 0, throwTime: 0 });
+  hideMarkers(); freeBall(); kickoffFormation();
+  Object.assign(G, { phase: 'KICKOFF', kind: 'return', timer: 0, caught: false, thrown: false, down: 1, t: 0 });
   const sx = yx(65), tx = yx(6 + Math.random() * 16), tz = (Math.random() - 0.5) * 20 * K, T = 3.4;
   ball.position.set(sx, 0.5, 0); ball.quaternion.set(0, 0, 0, 1); ball.angularVelocity.set(0, 0, 0);
   ball.velocity.set(1.05 * (tx - sx) / T, 0.5 * BALL_G * T, 1.05 * tz / T);
@@ -1540,7 +1438,7 @@ function startDrive(yard) {
   G.spot = yard; G.down = 1; G.ltg = Math.min(100, yard + 10); setupPresnap();
 }
 function setupPresnap() {
-  G.phase = 'PRESNAP'; G.thrown = false; G.caught = false; G.contested = false; G.kind = ''; G.throwTime = 0;
+  G.phase = 'PRESNAP'; G.thrown = false; G.caught = false; G.contested = false; G.kind = '';
   placeFormation();
 }
 function placeFormation() {
@@ -1551,7 +1449,7 @@ function placeFormation() {
   pBody.position.set(lx + p.qbX * K, 1.05, 0);
   pBody.velocity.set(0, 0, 0);
   heading = targetHeading = Math.PI / 2;
-  freeBall(0.03);
+  freeBall();
   ball.position.set(lx + 0.3, 0.25, 0);
   ball.velocity.set(0, 0, 0); ball.angularVelocity.set(0, 0, 0); ball.quaternion.set(0, 0, 0, 1);
   losLine.position.x = lx; losLine.visible = true;
@@ -1568,75 +1466,41 @@ function selectPlay(num) {
 function snap() {
   if (G.phase !== 'PRESNAP') return;
   const p = PLAYBOOK[G.play] || PLAYBOOK[1];
-  Object.assign(G, { phase: 'LIVE', kind: p.kind, t: 0, throwTime: 0, caught: false, thrown: false, contested: false });
+  Object.assign(G, { phase: 'LIVE', kind: p.kind, t: 0, caught: false, thrown: false, contested: false });
   carryBall();
   buildRoutes(G.play, G.startX);
   playSFX('snap');
   say(`¡Snap! — ${p.name}`, 900);
 }
-
-// Predice la posición futura del receptor siguiendo sus waypoints de ruta
-function predictReceiverPos(r, flightTime) {
-  if (r.mode !== 'route' || !r.waypoints.length) {
-    return [
-      xClamp(r.b.position.x + r.b.velocity.x * flightTime * 0.7),
-      zClamp(r.b.position.z + r.b.velocity.z * flightTime * 0.7)
-    ];
-  }
-  const spd = G.play === 2 ? 19.5 : 18.5;
-  let rem = spd * flightTime;
-  let cx = r.b.position.x, cz = r.b.position.z;
-  for (let idx = r.stepIdx; idx < r.waypoints.length; idx++) {
-    const [wx, wz] = r.waypoints[idx];
-    const segDist = Math.hypot(wx - cx, wz - cz);
-    if (segDist >= rem && segDist > 1e-4) {
-      return [cx + ((wx - cx) / segDist) * rem, cz + ((wz - cz) / segDist) * rem];
-    }
-    cx = wx; cz = wz;
-    rem -= segDist;
-  }
-  return [cx, cz];
-}
-
 function throwPass(receiverIndex) {
   if (G.phase !== 'LIVE' || G.kind !== 'pass' || !G.hasBall || G.thrown || G.caught) return;
   const r = (G.play === 2 && receiverIndex === 6 && !renderer.xr.isPresenting) ? mates[5] : mates[receiverIndex];
   if (!r) return;
 
-  // El balón sale exactamente desde la mano derecha del Quarterback
-  getQBHandPose(handBallPos, handBallQuat);
-  const sx = handBallPos.x;
-  const sy = Math.max(1.35, handBallPos.y);
-  const sz = handBallPos.z;
+  // Origen del pase: si estamos en VR sale desde la mano derecha; en escritorio desde el hombro del QB
+  let sx = pBody.position.x + Math.sin(heading) * 0.8;
+  let sy = 2.7;
+  let sz = pBody.position.z + Math.cos(heading) * 0.8;
 
-  const dist = Math.hypot(r.b.position.x - sx, r.b.position.z - sz);
-  // Tiempo de vuelo suficiente para que el arco pase por encima de los tacles/linieros
-  const T = clamp(dist / 21, 0.92, 2.25);
-  const [tx, tz] = predictReceiverPos(r, T);
+  if (renderer.xr.isPresenting && rightHandGrip) {
+    const handPos = new THREE.Vector3();
+    rightHandGrip.getWorldPosition(handPos);
+    sx = handPos.x;
+    sy = Math.max(1.2, handPos.y);
+    sz = handPos.z;
+  }
 
+  const T = clamp(Math.hypot(r.b.position.x - sx, r.b.position.z - sz) / 24, 0.8, 2.4);
+  const tx = r.b.position.x + r.b.velocity.x * T, tz = r.b.position.z + r.b.velocity.z * T;
   heading = targetHeading = Math.atan2(tx - sx, tz - sz);
   triggerPlayerAction('throw', 0.65);
   playSFX('throw');
-
-  freeBall(0.0); // Sin fricción aérea durante el pase para precisión exacta
+  freeBall();
   ball.position.set(sx, sy, sz);
   ball.angularVelocity.set(0, 0, 0);
-
-  // Velocidad inicial parabólica calculada con BALL_G para librar a la línea defensiva
-  const vx = (tx - sx) / T;
-  const vz = (tz - sz) / T;
-  const vy = (1.35 - sy) / T + 0.5 * BALL_G * T;
-  ball.velocity.set(vx, vy, vz);
-
-  G.thrown = true;
-  G.throwTime = 0;
-  G.spiralSpin = 0;
-  G.target = r;
-  G.contested = false;
-  G.passTargetX = tx;
-  G.passTargetZ = tz;
+  ball.velocity.set((tx - sx) / T, (1.2 - sy) / T + 0.5 * BALL_G * T, (tz - sz) / T);
+  G.thrown = true; G.target = r; G.contested = false;
 }
-
 function fieldGoal() {
   if (G.phase !== 'PRESNAP') return;
   const dist = (100 - G.spot) + 17;
@@ -1785,11 +1649,6 @@ function updateAI(active, dt) {
       m.b.velocity.x = 0; m.b.velocity.z = 0;
       return;
     }
-    // Si el balón ya fue lanzado hacia este receptor, corre al punto exacto de recepción
-    if (G.thrown && G.target === m) {
-      pursue(m, G.passTargetX, G.passTargetZ, 20.0);
-      return;
-    }
     if (m.mode === 'route') {
       const spd = G.play === 2 ? 19.5 : 18.5;
       if (followRoute(m, spd)) return;
@@ -1799,11 +1658,8 @@ function updateAI(active, dt) {
   });
 }
 
-// Auxiliares para orientación de espiral NFL en vuelo
-const flightDir = new THREE.Vector3();
-const localXAxis = new THREE.Vector3(1, 0, 0);
-const alignQuat = new THREE.Quaternion();
-const rollQuat = new THREE.Quaternion();
+const handBallPos = new THREE.Vector3();
+const handBallQuat = new THREE.Quaternion();
 
 function updateGame(dt) {
   if (G.pending) { G.pending.t -= dt; if (G.pending.t <= 0) { const f = G.pending.fn; G.pending = null; f(); } }
@@ -1812,9 +1668,16 @@ function updateGame(dt) {
   updateAI(live || ko, dt);
 
   if (G.hasBall) {
-    getQBHandPose(handBallPos, handBallQuat);
-    ball.position.set(handBallPos.x, handBallPos.y, handBallPos.z);
-    ball.quaternion.set(handBallQuat.x, handBallQuat.y, handBallQuat.z, handBallQuat.w);
+    if (renderer.xr.isPresenting && rightHandGrip) {
+      // El Quarterback sostiene el balón directamente en su mano derecha en VR
+      rightHandGrip.getWorldPosition(handBallPos);
+      rightHandGrip.getWorldQuaternion(handBallQuat);
+      ball.position.set(handBallPos.x, handBallPos.y, handBallPos.z);
+      ball.quaternion.set(handBallQuat.x, handBallQuat.y, handBallQuat.z, handBallQuat.w);
+    } else {
+      ball.position.set(pBody.position.x + Math.sin(heading) * 0.5, pBody.position.y + 0.15, pBody.position.z + Math.cos(heading) * 0.5);
+      ball.quaternion.setFromEuler(0, heading - Math.PI / 2, 0);
+    }
   }
   const px = pBody.position.x, pz = pBody.position.z;
 
@@ -1836,23 +1699,11 @@ function updateGame(dt) {
 
   if (live) {
     if (G.thrown) {
-      G.throwTime += dt;
-      // Física visual de espiral NFL: apunta en dirección de la velocidad y rota sobre su eje largo
-      flightDir.set(ball.velocity.x, ball.velocity.y, ball.velocity.z);
-      if (flightDir.lengthSq() > 0.01) {
-        flightDir.normalize();
-        alignQuat.setFromUnitVectors(localXAxis, flightDir);
-        G.spiralSpin += dt * 30; // ~4.8 vueltas/segundo como espiral NFL
-        rollQuat.setFromAxisAngle(localXAxis, G.spiralSpin);
-        alignQuat.multiply(rollQuat);
-        ball.quaternion.set(alignQuat.x, alignQuat.y, alignQuat.z, alignQuat.w);
-      }
-
       const b = ball.position, r = G.target;
+      const near = defenders.find(d => Math.hypot(b.x - d.b.position.x, b.z - d.b.position.z) < 1.55);
       const distToReceiver = Math.hypot(b.x - r.b.position.x, b.z - r.b.position.z);
 
-      // El receptor atrapa el balón si está en su radio de alcance y altura atrapable
-      if (distToReceiver < 2.4 && b.y < 3.2) {
+      if (distToReceiver < 2.25 && b.y < 3.6) {
         G.thrown = false; G.caught = true; G.hasBall = false;
         ball.type = CANNON.Body.KINEMATIC; ball.mass = 0; ball.updateMassProperties();
         ball.collisionResponse = false; ball.velocity.set(0, 0, 0); ball.angularVelocity.set(0, 0, 0);
@@ -1868,25 +1719,15 @@ function updateGame(dt) {
         playerOneShot = ''; playerOneShotTimer = 0;
         G.endX = r.b.position.x;
         endPlay(r.b.position.x >= GL ? 'td' : 'complete');
-        return;
-      }
-
-      // Un defensor solo puede interceptar o desviar si el balón baja de 2.2m (pasa por encima de los tacles/linieros)
-      const near = (G.throwTime > 0.35 && b.y < 2.2)
-        ? defenders.find((d, idx) => idx >= 4 && Math.hypot(b.x - d.b.position.x, b.z - d.b.position.z) < 1.35)
-        : null;
-
-      if (near && !G.contested) {
+      } else if (near && b.y < 3.6 && !G.contested) {
         G.contested = true;
-        const isInt = Math.random() < 0.28;
+        const isInt = Math.random() < 0.3;
         near.heading = Math.atan2(b.x - near.b.position.x, b.z - near.b.position.z);
         near.b.velocity.set(0, 0, 0);
         setAIAnim(near, isInt ? 'catch' : 'tackle', 0.9);
         if (isInt) triggerPlayerAction('catch', 0.8);
         endPlay(isInt ? 'int' : 'incomplete', near);
-      } else if (b.y < 0.45 && G.throwTime > 0.35) {
-        endPlay('incomplete');
-      }
+      } else if (b.y < 0.6 && G.t > 0.4) endPlay('incomplete');
       return;
     }
 

@@ -1,5 +1,4 @@
 :root {
-<<<<<<< HEAD
   --turf: #09170f;
   --turf-panel: rgba(10, 24, 16, 0.88);
   --gold: #f5c842;
@@ -9,12 +8,6 @@
   --home: #c92536;
   --away: #2563eb;
   --glass-border: rgba(245, 200, 66, 0.45);
-=======
-  --turf: #0f2a1a;
-  --turf2: #17402a;
-  --gold: #f2c94c;
-  --chalk: #f4f6f0;
->>>>>>> 8d33c5113057c7f4d57961c8602bbf7036277e3c
 }
 
 * { box-sizing: border-box; }
@@ -253,7 +246,6 @@ ul {
 #marcador .eq {
   display: flex;
   align-items: center;
-<<<<<<< HEAD
   gap: 12px;
   padding: 8px 18px;
   font-size: 0.78rem;
@@ -274,12 +266,6 @@ ul {
 
 #marcador .eq span {
   opacity: 0.92;
-=======
-  gap: 10px;
-  padding: 6px 16px;
-  font-size: 0.8rem;
-  font-weight: bold;
->>>>>>> 8d33c5113057c7f4d57961c8602bbf7036277e3c
 }
 
 #marcador .eq b {

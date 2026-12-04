@@ -6,7 +6,7 @@
   --chalk: #f4f7f2;
   --muted: #b6c7bc;
   --home: #c92536;
-  --away: #1d4eb8;
+  --away: #2563eb;
   --glass-border: rgba(245, 200, 66, 0.45);
 }
 
@@ -107,7 +107,7 @@ body {
 
 #marcador .eq.visitante {
   border-right: 6px solid var(--away);
-  background: linear-gradient(270deg, rgba(29, 78, 184, 0.24), transparent);
+  background: linear-gradient(270deg, rgba(37, 99, 235, 0.28), transparent);
 }
 
 #marcador .eq span {

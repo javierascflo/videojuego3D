@@ -16,38 +16,27 @@ const NAV_BOUND_RADIUS = 88 * K; // límite invisible de navegación
 
 const ASSETS = {
   character: 'assets/models/character.fbx',
-  hdr:       'assets/hdr/sky.exr',
+  hdr:       'assets/hdr/sky.jpg',
   audio:     'assets/audio/musica.mp3',
   playbook:  'assets/img/jugadas.jpg',
   skins: {
-    home: {
-      map:          'assets/textures/uniform_home_albedo.png',
-      normalMap:    'assets/textures/uniform_home_normal.png',
-      roughnessMap: 'assets/textures/uniform_home_roughness.png',
-      fallbackColor: 0xb91c2c
-    },
-    away: {
-      map:          'assets/textures/uniform_away_albedo.png',
-      normalMap:    'assets/textures/uniform_away_normal.png',
-      roughnessMap: 'assets/textures/uniform_away_roughness.png',
-      fallbackColor: 0x163a8a
-    }
+    home: { fallbackColor: 0xc92536 },
+    away: { fallbackColor: 0x2563eb }
   },
   animations: {
     walk:   'assets/models/walk.fbx',
     run:    'assets/models/run.fbx',
-    jump:   'assets/models/jump.fbx',
     throw:  'assets/models/throw.fbx',
     catch:  'assets/models/catch.fbx',
     tackle: 'assets/models/tackle.fbx',
   },
 };
 
-const SPEEDS = { walk: 13, run: 29 };
-const ANIM_SPEED = { walk: 2.1, run: 2.05, throw: 1.35, catch: 1.25, tackle: 1.2 };
-const ONCE = ['jump', 'throw', 'catch', 'tackle'];
+const SPEEDS = { walk: 16, run: 36 };
+const ANIM_SPEED = { walk: 2.4, run: 2.6, throw: 1.35, catch: 1.25, tackle: 1.2 };
+const ONCE = ['throw', 'catch', 'tackle'];
 const QUARTER_SECONDS = 75;
-const DEF_SPEED = 20.5;
+const DEF_SPEED = 26.5;
 
 const missing = new Set();
 function reportMissing() {
@@ -147,18 +136,21 @@ const skyDome = new THREE.Mesh(
 );
 scene.add(skyDome);
 
-/* ============ HDR 360° ============ */
+/* ============ HDR / ENTORNO 360° ============ */
 scene.background = new THREE.Color(0x0b162c);
-new RGBELoader().load(
-  ASSETS.hdr,
-  (tex) => {
+{
+  const onEnvLoad = (tex, isSRGB = false) => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
+    if (isSRGB) tex.colorSpace = THREE.SRGBColorSpace;
     scene.environment = tex;
     scene.environmentIntensity = 0.45;
-  },
-  undefined,
-  () => { missing.add(ASSETS.hdr); reportMissing(); }
-);
+  };
+  if (/\.hdr$/i.test(ASSETS.hdr)) {
+    new RGBELoader().load(ASSETS.hdr, (t) => onEnvLoad(t, false), undefined, () => { missing.add(ASSETS.hdr); reportMissing(); });
+  } else {
+    new THREE.TextureLoader().load(ASSETS.hdr, (t) => onEnvLoad(t, true), undefined, () => { missing.add(ASSETS.hdr); reportMissing(); });
+  }
+}
 
 /* ============ ILUMINACIÓN ============ */
 scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x1a3820, 0.6));
@@ -199,7 +191,7 @@ function fieldTexture() {
     g.fillRect(i * 100, 0, 100, 1060);
   }
   g.fillStyle = '#7a1620'; g.fillRect(0, 0, 200, 1060);
-  g.fillStyle = '#14306b'; g.fillRect(2000, 0, 200, 1060);
+  g.fillStyle = '#1e4fd6'; g.fillRect(2000, 0, 200, 1060);
   g.strokeStyle = '#fff'; g.fillStyle = '#fff'; g.lineWidth = 6;
   for (let i = 2; i <= 20; i++) {
     g.beginPath(); g.moveTo(i * 100, 0); g.lineTo(i * 100, 1060); g.stroke();
@@ -266,7 +258,6 @@ function nflBallTexture() {
   c.width = 512; c.height = 256;
   const g = c.getContext('2d');
 
-  // Cuero marrón texturizado
   g.fillStyle = '#733818';
   g.fillRect(0, 0, 512, 256);
   for (let i = 0; i < 3000; i++) {
@@ -276,12 +267,10 @@ function nflBallTexture() {
     g.fillRect(x, y, 2, 2);
   }
 
-  // Franjas blancas cerca de las puntas (U = eje longitudinal X de la esfera)
   g.fillStyle = '#f4f6f0';
   g.fillRect(62, 0, 14, 256);
   g.fillRect(436, 0, 14, 256);
 
-  // Costuras blancas (laces) para notar claramente la espiral
   g.fillStyle = '#ffffff';
   g.fillRect(184, 122, 144, 12);
   for (let lx = 196; lx <= 316; lx += 18) {
@@ -348,7 +337,7 @@ const HX = FIELD_L / 2 + 2, HZ = FIELD_W / 2 + 1.5;
   b.position.set(x, hy, z); world.addBody(b);
 });
 
-const boardMat = new THREE.MeshStandardMaterial({ color: 0x14306b, roughness: 0.6 });
+const boardMat = new THREE.MeshStandardMaterial({ color: 0x1e4fd6, roughness: 0.6 });
 [[0, HZ], [0, -HZ]].forEach(([x, z]) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(HX * 2, 1.3, 0.4), boardMat);
   m.position.set(x, 0.65, z); m.castShadow = true; scene.add(m);
@@ -427,49 +416,18 @@ function makeLine(color) {
 const losLine = makeLine(0x2d7dff);
 const ltgLine = makeLine(0xffd400);
 
-/* ============ TEXTURAS EXTERNAS Y PERSONAJES ============ */
-const texLoader = new THREE.TextureLoader();
-
-function loadExternalTexture(url, { isColor = true, reportIfMissing = true } = {}) {
-  return new Promise((resolve) => {
-    if (!url) { resolve(null); return; }
-    texLoader.load(
-      url,
-      (tex) => {
-        if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
-        tex.flipY = true; tex.anisotropy = 8; tex.needsUpdate = true; resolve(tex);
-      },
-      undefined,
-      () => { if (reportIfMissing) { missing.add(url); reportMissing(); } resolve(null); }
-    );
-  });
-}
-
-async function loadTeamSkinMaterials(skinCfg) {
-  const [map, normalMap, roughnessMap] = await Promise.all([
-    loadExternalTexture(skinCfg.map, { isColor: true, reportIfMissing: true }),
-    loadExternalTexture(skinCfg.normalMap, { isColor: false, reportIfMissing: false }),
-    loadExternalTexture(skinCfg.roughnessMap, { isColor: false, reportIfMissing: false }),
-  ]);
-  return { map, normalMap, roughnessMap, fallbackColor: skinCfg.fallbackColor };
-}
-
+/* ============ UNIFORMES Y PERSONAJES ============ */
 function applySkinTextures(model, skinPack) {
-  const hasExternalMap = Boolean(skinPack && skinPack.map);
-  const fallbackTint = new THREE.Color(skinPack ? skinPack.fallbackColor : 0xffffff);
-
+  const tint = new THREE.Color(skinPack ? skinPack.fallbackColor : 0xffffff);
   model.traverse((o) => {
     if (!o.isMesh || !o.material) return;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     mats.forEach((m) => {
-      if (hasExternalMap) {
-        m.map = skinPack.map;
-        if (m.color) m.color.setHex(0xffffff);
-      } else if (m.color) {
-        m.color.lerp(fallbackTint, 0.55);
+      if (m.color) m.color.lerp(tint, 0.92);
+      if ('emissive' in m && m.emissive) {
+        m.emissive.copy(tint);
+        m.emissiveIntensity = 0.22;
       }
-      if (skinPack && skinPack.normalMap && 'normalMap' in m) m.normalMap = skinPack.normalMap;
-      if (skinPack && skinPack.roughnessMap && 'roughnessMap' in m) { m.roughnessMap = skinPack.roughnessMap; m.roughness = 1.0; }
       m.needsUpdate = true;
     });
   });
@@ -516,10 +474,10 @@ function cloneSkinnedModel(source) {
 
 function applyProceduralMotion(rig, animName, dt) {
   if (!rig) return;
-  rig.phase += dt * (animName === 'run' ? 17 : animName === 'walk' ? 11 : 3);
+  rig.phase += dt * (animName === 'run' ? 22 : animName === 'walk' ? 13 : 2.5);
   const s = Math.sin(rig.phase), c = Math.cos(rig.phase);
   rig.hips.rotation.set(0, 0, 0); rig.hips.position.y = 0.95;
-  rig.armL.rotation.set(0, 0, 0); rig.armR.rotation.set(0, 0, 0);
+  rig.armL.rotation.set(0, 0, 0.14); rig.armR.rotation.set(0, 0, -0.14);
   rig.legL.rotation.set(0, 0, 0); rig.legR.rotation.set(0, 0, 0);
 
   if (animName === 'walk' || animName === 'run') {
@@ -527,16 +485,75 @@ function applyProceduralMotion(rig, animName, dt) {
     rig.legL.rotation.x = s * amp; rig.legR.rotation.x = -s * amp;
     rig.armL.rotation.x = -s * amp * 0.85; rig.armR.rotation.x = s * amp * 0.85;
     rig.hips.position.y = 0.95 + Math.abs(c) * (animName === 'run' ? 0.12 : 0.05);
-  } else if (animName === 'jump') {
-    rig.hips.position.y = 1.25; rig.legL.rotation.x = -0.65; rig.legR.rotation.x = 0.55;
-    rig.armL.rotation.x = -2.1; rig.armR.rotation.x = -2.1;
   } else if (animName === 'throw') {
     rig.hips.rotation.y = 0.45; rig.armR.rotation.x = -2.5; rig.armR.rotation.z = -0.4; rig.armL.rotation.x = 0.5;
   } else if (animName === 'catch') {
     rig.hips.rotation.x = 0.22; rig.armL.rotation.x = -1.75; rig.armR.rotation.x = -1.75; rig.armL.rotation.z = 0.25; rig.armR.rotation.z = -0.25;
   } else if (animName === 'tackle') {
     rig.hips.rotation.x = 1.15; rig.hips.position.y = 0.55; rig.armL.rotation.x = -1.4; rig.armR.rotation.x = -1.4;
+  } else {
+    // Postura atlética lista en espera (brazos abajo, ligera respiración)
+    rig.hips.rotation.x = 0.12;
+    rig.hips.position.y = 0.92 + s * 0.015;
+    rig.armL.rotation.x = -0.25;
+    rig.armR.rotation.x = -0.25;
   }
+}
+
+/* ============ ICONOS FLOTANTES ESTILO MADDEN SOBRE RECEPTORES ============ */
+const RECEIVER_ICONS = {
+  5: { vr: 'HB', pc: 'HB', color: '#10b981', posLabel: 'HB' },
+  6: { vr: 'X',  pc: 'F',  color: '#2563eb', posLabel: 'WR1' },
+  7: { vr: 'Y',  pc: 'G',  color: '#f59e0b', posLabel: 'WR2' },
+  8: { vr: 'B',  pc: 'H',  color: '#ef4444', posLabel: 'TE' },
+  9: { vr: 'LT', pc: 'J',  color: '#8b5cf6', posLabel: 'SLOT' },
+};
+
+function makeMaddenBadgeSprite(mainText, subLabel, bgHex) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+
+  g.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  g.beginPath();
+  g.arc(128, 120, 82, 0, Math.PI * 2);
+  g.fill();
+
+  g.fillStyle = bgHex;
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 10;
+  g.beginPath();
+  g.arc(128, 114, 74, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+
+  g.fillStyle = '#ffffff';
+  g.font = mainText.length > 1 ? '900 58px Arial' : '900 84px Arial';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(mainText, 128, 116);
+
+  g.fillStyle = 'rgba(8, 18, 13, 0.92)';
+  g.strokeStyle = '#f5c842';
+  g.lineWidth = 4;
+  g.beginPath();
+  g.roundRect(62, 196, 132, 44, 12);
+  g.fill();
+  g.stroke();
+
+  g.fillStyle = '#f5c842';
+  g.font = 'bold 26px Arial';
+  g.fillText(subLabel, 128, 220);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(1.5, 1.5, 1);
+  sprite.position.set(0, 2.85, 0);
+  sprite.renderOrder = 998;
+  sprite.visible = false;
+  return sprite;
 }
 
 /* ============ JUGADORES 11 vs 11 ============ */
@@ -546,7 +563,6 @@ function makeAIUnit(team, colorHex, scale = 1) {
   g.add(fallbackRig.root);
   scene.add(g);
 
-  // Aro indicador bajo receptores para apuntar en VR
   const targetRing = new THREE.Mesh(
     new THREE.RingGeometry(0.75, 1.15, 24),
     new THREE.MeshBasicMaterial({ color: 0xf5c842, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
@@ -565,7 +581,8 @@ function makeAIUnit(team, colorHex, scale = 1) {
   b.material = noFric; b.position.set(0, 1.05, 0); world.addBody(b);
 
   return {
-    g, b, targetRing, heading: 0, mode: 'block', waypoints: [], stepIdx: 0, pos: '',
+    g, b, targetRing, vrBadge: null, pcBadge: null,
+    heading: 0, mode: 'block', waypoints: [], stepIdx: 0, pos: '',
     team, colorHex, scale, fallbackRig,
     mixer: null, actions: {}, currentAnim: '', oneShotTimer: 0, currentAction: null
   };
@@ -586,9 +603,15 @@ const OFF_ROSTER = [
   { pos: 'LT',  scale: 1.08 }, { pos: 'LG',  scale: 1.08 }, { pos: 'C',   scale: 1.08 }, { pos: 'RG',  scale: 1.08 }, { pos: 'RT',  scale: 1.08 },
   { pos: 'HB',  scale: 1.0 },  { pos: 'WR1', scale: 1.0 },  { pos: 'WR2', scale: 1.0 },  { pos: 'TE',  scale: 1.03 }, { pos: 'SWR', scale: 1.0 },
 ];
-const mates = OFF_ROSTER.map(({ pos, scale }) => {
+const mates = OFF_ROSTER.map(({ pos, scale }, idx) => {
   const a = makeAIUnit('home', ASSETS.skins.home.fallbackColor, scale);
   a.pos = pos;
+  const iconCfg = RECEIVER_ICONS[idx];
+  if (iconCfg) {
+    a.vrBadge = makeMaddenBadgeSprite(iconCfg.vr, iconCfg.posLabel, iconCfg.color);
+    a.pcBadge = makeMaddenBadgeSprite(iconCfg.pc, iconCfg.posLabel, iconCfg.color);
+    a.g.add(a.vrBadge, a.pcBadge);
+  }
   return a;
 });
 const allAI = [...defenders, ...mates];
@@ -661,7 +684,8 @@ let playerOneShot = '';
 let playerOneShotTimer = 0;
 let hasSkinnedPlayer = false;
 
-function attachSkinnedClips(targetMixer, targetActions, clipsByName, useFallbackIdle = false) {
+// Evita la T-pose cuando un personaje está detenido usando un frame neutro de walk congelado
+function attachSkinnedClips(targetMixer, targetActions, clipsByName) {
   for (const [name, clip] of Object.entries(clipsByName)) {
     if (!clip) continue;
     const act = targetMixer.clipAction(clip);
@@ -669,8 +693,13 @@ function attachSkinnedClips(targetMixer, targetActions, clipsByName, useFallback
     act.timeScale = ANIM_SPEED[name] ?? 1;
     targetActions[name] = act;
   }
-  if (!targetActions.idle && useFallbackIdle && Object.values(targetActions)[0]) {
-    targetActions.idle = targetMixer.clipAction(Object.values(targetActions)[0].getClip());
+  if (!targetActions.idle && clipsByName.walk) {
+    const idleClip = clipsByName.walk.clone();
+    idleClip.name = 'idle';
+    const idleAct = targetMixer.clipAction(idleClip);
+    idleAct.time = clipsByName.walk.duration * 0.25; // brazos abajo, postura natural de pie
+    idleAct.timeScale = 0;
+    targetActions.idle = idleAct;
   }
 }
 
@@ -678,11 +707,6 @@ async function initPlayer() {
   const loader = new FBXLoader();
   let baseModel = null;
   const loadedClips = {};
-
-  const [homeSkinPack, awaySkinPack] = await Promise.all([
-    loadTeamSkinMaterials(ASSETS.skins.home),
-    loadTeamSkinMaterials(ASSETS.skins.away),
-  ]);
 
   try {
     baseModel = await loader.loadAsync(ASSETS.character);
@@ -694,13 +718,12 @@ async function initPlayer() {
         if (o.material) o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone();
       }
     });
-    applySkinTextures(baseModel, homeSkinPack);
+    applySkinTextures(baseModel, ASSETS.skins.home);
 
     player.remove(pFallbackRig.root);
     player.add(baseModel);
     hasSkinnedPlayer = true;
     mixer = new THREE.AnimationMixer(baseModel);
-    if (baseModel.animations[0]) loadedClips.idle = baseModel.animations[0];
   } catch (e) {
     missing.add(ASSETS.character);
     estadoEl.textContent = 'personaje articulado';
@@ -720,7 +743,7 @@ async function initPlayer() {
   }
 
   if (mixer) {
-    attachSkinnedClips(mixer, actions, loadedClips, true);
+    attachSkinnedClips(mixer, actions, loadedClips);
     const startClip = actions.idle ? 'idle' : Object.keys(actions)[0];
     if (startClip) {
       current = actions[startClip];
@@ -733,11 +756,11 @@ async function initPlayer() {
     for (const unit of allAI) {
       const clone = cloneSkinnedModel(baseModel);
       clone.scale.setScalar(CHAR_SCALE * unit.scale);
-      applySkinTextures(clone, unit.team === 'home' ? homeSkinPack : awaySkinPack);
+      applySkinTextures(clone, unit.team === 'home' ? ASSETS.skins.home : ASSETS.skins.away);
       unit.g.remove(unit.fallbackRig.root);
       unit.g.add(clone);
       unit.mixer = new THREE.AnimationMixer(clone);
-      attachSkinnedClips(unit.mixer, unit.actions, loadedClips, true);
+      attachSkinnedClips(unit.mixer, unit.actions, loadedClips);
       setAIAnim(unit, 'idle');
     }
   }
@@ -749,6 +772,9 @@ function play(name) {
   if (!next) { estadoEl.textContent = name; return; }
   if (next === current && !ONCE.includes(name)) return;
   next.reset().fadeIn(0.15).play();
+  if (name === 'idle' && next.getClip()) {
+    next.time = next.getClip().duration * 0.25;
+  }
   if (current && current !== next) current.fadeOut(0.15);
   current = next;
   estadoEl.textContent = name;
@@ -761,7 +787,7 @@ function triggerPlayerAction(name, duration = 0.75) {
   play(name);
 }
 
-/* ============ MÚSICA DE FONDO + EFECTOS DE SONIDO ============ */
+/* ============ MÚSICA DE FONDO + EFECTOS DE SONIDO + AMBIENTE DE ESTADIO ============ */
 const audio = new Audio(ASSETS.audio);
 audio.loop = true;
 audio.volume = 0.35;
@@ -776,6 +802,27 @@ function playSFX(type) {
   if (sfxCtx.state === 'suspended') sfxCtx.resume().catch(() => {});
 
   const now = sfxCtx.currentTime;
+
+  if (type === 'crowd') {
+    const len = Math.floor(sfxCtx.sampleRate * 1.1);
+    const buf = sfxCtx.createBuffer(1, len, sfxCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1);
+    const src = sfxCtx.createBufferSource();
+    src.buffer = buf;
+    const filter = sfxCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(650, now);
+    filter.Q.value = 0.7;
+    const gain = sfxCtx.createGain();
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.25);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.08);
+    src.connect(filter); filter.connect(gain); gain.connect(sfxCtx.destination);
+    src.start(now); src.stop(now + 1.1);
+    return;
+  }
+
   const osc = sfxCtx.createOscillator();
   const gain = sfxCtx.createGain();
   osc.connect(gain); gain.connect(sfxCtx.destination);
@@ -785,6 +832,13 @@ function playSFX(type) {
     osc.frequency.setValueAtTime(520, now); osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
     gain.gain.setValueAtTime(0.18, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
     osc.start(now); osc.stop(now + 0.13);
+  } else if (type === 'whistle') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(2650, now);
+    osc.frequency.setValueAtTime(2780, now + 0.06);
+    osc.frequency.setValueAtTime(2620, now + 0.12);
+    gain.gain.setValueAtTime(0.11, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.start(now); osc.stop(now + 0.25);
   } else if (type === 'throw') {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(280, now); osc.frequency.exponentialRampToValueAtTime(640, now + 0.16);
@@ -805,6 +859,7 @@ function playSFX(type) {
     [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => osc.frequency.setValueAtTime(freq, now + idx * 0.09));
     gain.gain.setValueAtTime(0.2, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
     osc.start(now); osc.stop(now + 0.46);
+    playSFX('crowd');
   } else if (type === 'select') {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(700, now);
@@ -833,14 +888,13 @@ camera.add(vrHudMesh);
 
 let lastVrHudSig = '';
 function renderVRHud(qtStr, downText, playText, bannerText, targetLabel, hintText) {
-  const sig = `${G.home}|${G.away}|${qtStr}|${downText}|${playText}|${bannerText}|${targetLabel}|${hintText}|${G.phase}|${G.play}|${paused}`;
+  const sig = `${G.home}|${G.away}|${G.possession}|${qtStr}|${downText}|${playText}|${bannerText}|${targetLabel}|${hintText}|${G.phase}|${G.play}|${paused}`;
   if (sig === lastVrHudSig) return;
   lastVrHudSig = sig;
 
   const g = vrHudCtx;
   g.clearRect(0, 0, 1024, 384);
 
-  // Marcador Broadcast superior estilo NFL
   g.fillStyle = 'rgba(8, 18, 13, 0.9)';
   g.strokeStyle = 'rgba(245, 200, 66, 0.75)';
   g.lineWidth = 3;
@@ -849,27 +903,26 @@ function renderVRHud(qtStr, downText, playText, bannerText, targetLabel, hintTex
   g.fill();
   g.stroke();
 
-  // Barras de equipo
   g.fillStyle = '#c92536';
   g.fillRect(24, 20, 10, 54);
-  g.fillStyle = '#1d4eb8';
+  g.fillStyle = '#2563eb';
   g.fillRect(990, 20, 10, 54);
 
   g.fillStyle = '#f4f7f2';
   g.font = 'bold 22px Arial';
   g.textAlign = 'left';
-  g.fillText('LOCAL', 46, 44);
+  g.fillText(G.possession === 'home' ? '🏈 LOCAL' : 'LOCAL', 46, 44);
   g.fillStyle = '#f5c842';
   g.font = 'bold 38px Arial';
-  g.fillText(String(G.home), 132, 54);
+  g.fillText(String(G.home), 152, 54);
 
   g.fillStyle = '#f4f7f2';
   g.font = 'bold 22px Arial';
   g.textAlign = 'right';
-  g.fillText('VISITANTE', 976, 44);
+  g.fillText(G.possession === 'away' ? 'VISITANTE 🏈' : 'VISITANTE', 976, 44);
   g.fillStyle = '#f5c842';
   g.font = 'bold 38px Arial';
-  g.fillText(String(G.away), 846, 54);
+  g.fillText(String(G.away), 826, 54);
 
   g.fillStyle = '#f4f7f2';
   g.font = 'bold 28px Arial';
@@ -880,7 +933,6 @@ function renderVRHud(qtStr, downText, playText, bannerText, targetLabel, hintTex
   g.font = 'bold 23px Arial';
   g.fillText(downText, 512, 72);
 
-  // Línea inferior del HUD: jugada + objetivo + pista
   g.fillStyle = '#cfe5d8';
   g.font = '22px Arial';
   g.textAlign = 'left';
@@ -900,7 +952,6 @@ function renderVRHud(qtStr, downText, playText, bannerText, targetLabel, hintTex
     g.fillText(hintText, 40, 128);
   }
 
-  // Selector de jugadas visual en VR durante PRESNAP
   if (G.phase === 'PRESNAP' && !paused) {
     g.fillStyle = 'rgba(8, 18, 13, 0.9)';
     g.strokeStyle = 'rgba(245, 200, 66, 0.65)';
@@ -933,7 +984,6 @@ function renderVRHud(qtStr, downText, playText, bannerText, targetLabel, hintTex
     }
   }
 
-  // Banner central de eventos o pausa
   const activeBanner = paused ? 'JUEGO EN PAUSA · Click Stick para continuar' : bannerText;
   if (activeBanner) {
     const bannerY = G.phase === 'PRESNAP' && !paused ? 278 : 158;
@@ -946,7 +996,7 @@ function renderVRHud(qtStr, downText, playText, bannerText, targetLabel, hintTex
     g.stroke();
 
     g.fillStyle = '#f5c842';
-    g.font = '900 italic 34px Arial';
+    g.font = '900 italic 32px Arial';
     g.textAlign = 'center';
     g.fillText(activeBanner.replace(/\n/g, ' · '), 512, bannerY + 56);
   }
@@ -961,10 +1011,9 @@ const controllerModelFactory = new XRControllerModelFactory();
 let leftController = null;
 let rightController = null;
 let rightHandGrip = null;
-let aimedReceiverIndex = 6; // receptor al que apuntas con el mando derecho
+let aimedReceiverIndex = 6;
 let vrSnapTurnCooldown = 0;
 
-// Registro de estado previo de botones por mano para detectar flanco de subida limpio
 const prevVrButtons = { left: [], right: [] };
 
 function pulseController(handedness, intensity = 0.5, durationMs = 60) {
@@ -1027,7 +1076,6 @@ for (let i = 0; i < 2; i++) {
     if (ctrl === leftController) { leftController = null; }
   });
 
-  // Gatillo (Trigger) en Meta Quest 3
   ctrl.addEventListener('selectstart', () => {
     if (!playing) ensureStartedFromVR();
     if (paused) return;
@@ -1057,13 +1105,12 @@ for (let i = 0; i < 2; i++) {
         throwPass(aimedReceiverIndex);
         pulseController('right', 0.85, 110);
       } else {
-        throwPass(9); // Gatillo izquierdo: Slot (SWR)
+        throwPass(9);
         pulseController('left', 0.7, 90);
       }
     }
   });
 
-  // Grip (Botón lateral) en Meta Quest 3
   ctrl.addEventListener('squeezestart', () => {
     if (!playing || paused) return;
     const hand = ctrl.userData.handedness || (ctrl === rightController ? 'right' : 'left');
@@ -1075,24 +1122,42 @@ for (let i = 0; i < 2; i++) {
   });
 }
 
-// Determina qué receptor está más alineado con el puntero del mando derecho del QB
 const aimOrigin = new THREE.Vector3();
 const aimDir = new THREE.Vector3();
 const toMate = new THREE.Vector3();
 const flatAim = new THREE.Vector3();
 
-function updateReceiverAiming() {
-  const allReceiverIndices = [5, 6, 7, 8, 9]; // HB, WR1, WR2, TE, Slot
-  allReceiverIndices.forEach(idx => { mates[idx].targetRing.visible = false; });
+function updateReceiverBadgesAndAiming() {
+  const isVR = renderer.xr.isPresenting;
+  const playCfg = PLAYBOOK[G.play] || PLAYBOOK[1];
+  const showPassIcons = playing && !paused && playCfg.kind === 'pass' &&
+    (G.phase === 'PRESNAP' || (G.phase === 'LIVE' && !G.caught && G.hasBall && !G.thrown));
 
-  if (!renderer.xr.isPresenting || G.phase !== 'LIVE' || G.kind !== 'pass' || G.caught || !G.hasBall || G.thrown) {
+  const visibleIndices = G.play === 2 ? [5, 6, 7, 8, 9] : [6, 7, 8, 9];
+  const allReceiverIndices = [5, 6, 7, 8, 9];
+
+  allReceiverIndices.forEach(idx => {
+    const m = mates[idx];
+    m.targetRing.visible = false;
+    const showThis = showPassIcons && visibleIndices.includes(idx);
+    if (m.vrBadge) {
+      m.vrBadge.visible = showThis && isVR;
+      m.vrBadge.scale.set(1.5, 1.5, 1);
+    }
+    if (m.pcBadge) {
+      m.pcBadge.visible = showThis && !isVR;
+      m.pcBadge.scale.set(1.5, 1.5, 1);
+    }
+  });
+
+  if (!isVR || G.phase !== 'LIVE' || G.kind !== 'pass' || G.caught || !G.hasBall || G.thrown) {
     return null;
   }
 
   const eligibleIndices = G.play === 2 ? [5, 6, 7, 8, 9] : [6, 7, 8, 9, 5];
   const pointer = rightController || controllers[1] || controllers[0];
   pointer.getWorldPosition(aimOrigin);
-  pointer.getWorldDirection(aimDir).negate(); // -Z es la dirección frontal del control Quest 3
+  pointer.getWorldDirection(aimDir).negate();
 
   flatAim.set(aimDir.x, 0, aimDir.z);
   if (flatAim.lengthSq() < 1e-5) flatAim.set(1, 0, 0);
@@ -1115,12 +1180,16 @@ function updateReceiverAiming() {
 
   aimedReceiverIndex = bestIdx;
   mates[bestIdx].targetRing.visible = true;
+  if (mates[bestIdx].vrBadge) {
+    mates[bestIdx].vrBadge.visible = true;
+    mates[bestIdx].vrBadge.scale.set(1.9, 1.9, 1);
+  }
   return mates[bestIdx].pos;
 }
 
 renderer.xr.addEventListener('sessionstart', () => {
   vrStatusEl.textContent = 'ACTIVO · QB 1ª Persona';
-  player.visible = false;   // ocultamos el cuerpo del avatar para vista limpia; el balón en mano sigue visible
+  player.visible = false;
   vrHudMesh.visible = true;
   xrRig.add(camera);
   ensureStartedFromVR();
@@ -1172,7 +1241,6 @@ function updateVRControllers(dt) {
 
     if (!hand) continue;
 
-    // Click de Stick (buttons[3]): Pausar / Reanudar en VR
     if (justPressed(hand, gp, 3) && playing && G.phase !== 'FINAL') {
       setPaused(!paused);
       pulseController(hand, 0.4, 50);
@@ -1182,7 +1250,6 @@ function updateVRControllers(dt) {
     if (paused) continue;
 
     if (hand === 'right') {
-      // Botón A (buttons[4]): SNAP en PRESNAP | Saltar en LIVE/KICKOFF | Reiniciar en FINAL
       if (justPressed('right', gp, 4)) {
         if (!playing) {
           ensureStartedFromVR();
@@ -1192,41 +1259,35 @@ function updateVRControllers(dt) {
         } else if (G.phase === 'PRESNAP') {
           snap();
           pulseController('right', 0.75, 90);
-        } else if (canMove() && !jumping && pBody.position.y < 1.15) {
-          pBody.velocity.y = 8; jumping = true; jumpTime = 0;
-          pulseController('right', 0.45, 50);
         }
       }
 
-      // Botón B (buttons[5]): Siguiente jugada en PRESNAP | Pase rápido a TE en LIVE
       if (justPressed('right', gp, 5)) {
         if (G.phase === 'PRESNAP') {
           selectPlay((G.play % 6) + 1);
           pulseController('right', 0.35, 40);
         } else if (G.phase === 'LIVE' && G.kind === 'pass') {
-          throwPass(8); // TE
+          throwPass(8);
           pulseController('right', 0.8, 100);
         }
       }
     } else if (hand === 'left') {
-      // Botón X (buttons[4]): Jugada anterior en PRESNAP | Pase rápido a WR1 en LIVE
       if (justPressed('left', gp, 4)) {
         if (G.phase === 'PRESNAP') {
           selectPlay(((G.play + 4) % 6) + 1);
           pulseController('left', 0.35, 40);
         } else if (G.phase === 'LIVE' && G.kind === 'pass') {
-          throwPass(6); // WR1
+          throwPass(6);
           pulseController('left', 0.8, 100);
         }
       }
 
-      // Botón Y (buttons[5]): Siguiente jugada en PRESNAP | Pase rápido a WR2 en LIVE
       if (justPressed('left', gp, 5)) {
         if (G.phase === 'PRESNAP') {
           selectPlay((G.play % 6) + 1);
           pulseController('left', 0.35, 40);
         } else if (G.phase === 'LIVE' && G.kind === 'pass') {
-          throwPass(7); // WR2
+          throwPass(7);
           pulseController('left', 0.8, 100);
         }
       }
@@ -1235,7 +1296,6 @@ function updateVRControllers(dt) {
 
   if (paused || !playing) return;
 
-  // Giro escalonado (Snap-Turn 45°) con stick derecho
   if (Math.abs(turnX) > 0.45 && vrSnapTurnCooldown <= 0) {
     const step = Math.PI / 4;
     const deltaAngle = turnX > 0 ? -step : step;
@@ -1244,7 +1304,6 @@ function updateVRControllers(dt) {
     vrSnapTurnCooldown = 0.28;
   }
 
-  // Desplazamiento en 1ª persona relativo a hacia dónde miras en el casco
   if (canMove() && (Math.abs(moveX) > 0.05 || Math.abs(moveZ) > 0.05)) {
     const forward = new THREE.Vector3();
     camera.getWorldDirection(forward);
@@ -1257,7 +1316,7 @@ function updateVRControllers(dt) {
       .addScaledVector(forward, -moveZ);
     if (wish.length() > 1) wish.normalize();
 
-    const spd = SPEEDS.run * 0.88;
+    const spd = SPEEDS.run * 0.9;
     pBody.velocity.x = wish.x * spd;
     pBody.velocity.z = wish.z * spd;
     if (wish.lengthSq() > 0.01) heading = Math.atan2(wish.x, wish.z);
@@ -1276,10 +1335,10 @@ const PLAYBOOK = {
 
 /* ============ ESTADO DEL PARTIDO ============ */
 const G = {
-  phase: 'MENU', home: 0, away: 0, quarter: 1, clock: QUARTER_SECONDS, down: 1, spot: 25, ltg: 35,
+  phase: 'MENU', possession: 'home', home: 0, away: 0, quarter: 1, clock: QUARTER_SECONDS, down: 1, spot: 25, ltg: 35,
   play: 1, kind: '', hasBall: false, thrown: false, caught: false, target: null, contested: false,
-  t: 0, throwTime: 0, spiralSpin: 0, passTargetX: 0, passTargetZ: 0,
-  timer: 0, startX: 0, endX: 0, result: '', pending: null
+  t: 0, throwTime: 0, passFlightTotal: 1.2, spiralSpin: 0, passTargetX: 0, passTargetZ: 0,
+  simNote: '', timer: 0, startX: 0, endX: 0, result: '', pending: null
 };
 const yx = y => y * 0.9 * K - GL;
 const xy = x => (x + GL) / (0.9 * K);
@@ -1293,13 +1352,15 @@ const $ = id => document.getElementById(id);
 const ui = {
   pl: $('pl'), pv: $('pv'), qt: $('qt'), dd: $('dd'), aviso: $('aviso'), pistas: $('pistas'),
   pbPanel: $('playbook-panel'), pbActual: $('pb-actual'), pbImg: $('pb-img'),
-  pbSlots: [...document.querySelectorAll('.pb-slot')]
+  pbSlots: [...document.querySelectorAll('.pb-slot')],
+  eqLocal: document.querySelector('#marcador .eq.local span'),
+  eqAway: document.querySelector('#marcador .eq.visitante span')
 };
 ui.pbImg.src = ASSETS.playbook;
 ui.pbImg.addEventListener('error', () => { missing.add(ASSETS.playbook); reportMissing(); });
 ui.pbSlots.forEach(btn => btn.addEventListener('click', () => selectPlay(+btn.dataset.play)));
 
-const setText = (el, t) => { t = String(t); if (el.textContent !== t) el.textContent = t; };
+const setText = (el, t) => { t = String(t); if (el && el.textContent !== t) el.textContent = t; };
 let sayTimer = null;
 function say(t, ms = 2500) {
   ui.aviso.textContent = t; ui.aviso.hidden = false; clearTimeout(sayTimer);
@@ -1322,6 +1383,9 @@ function setActionChips(chips) {
 
 function updateHUD(aimedPosLabel = null) {
   setText(ui.pl, G.home); setText(ui.pv, G.away);
+  setText(ui.eqLocal, G.possession === 'home' ? '🏈 LOCAL' : 'LOCAL');
+  setText(ui.eqAway, G.possession === 'away' ? 'VISITANTE 🏈' : 'VISITANTE');
+
   const t = Math.ceil(G.clock);
   const qtStr = `Q${G.quarter} · ${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   setText(ui.qt, qtStr);
@@ -1331,7 +1395,7 @@ function updateHUD(aimedPosLabel = null) {
   else if (['PRESNAP', 'LIVE', 'DEAD'].includes(G.phase)) {
     const togo = G.ltg >= 100 ? 'GOL' : Math.max(1, Math.round(G.ltg - G.spot));
     dd = `${['1º', '2º', '3º', '4º'][clamp(G.down, 1, 4) - 1]} y ${togo} · ${G.spot <= 50 ? 'Propia ' + G.spot : 'Rival ' + (100 - G.spot)}`;
-  } else if (G.phase === 'SIM') dd = 'Cambio de posesión';
+  } else if (G.phase === 'SIM') dd = G.simNote || 'Serie ofensiva rival…';
   else if (G.phase === 'FINAL') dd = 'Partido finalizado';
   setText(ui.dd, dd);
   syncPlaybookUI();
@@ -1339,7 +1403,7 @@ function updateHUD(aimedPosLabel = null) {
   const p = PLAYBOOK[G.play];
   let vrHint = '';
   if (G.phase === 'KICKOFF') {
-    setActionChips([['Stick Izq / W', 'Atrapar balón'], ['A / Espacio', 'Saltar']]);
+    setActionChips([['Stick Izq / W', 'Atrapar balón'], ['Stick Der / Q E', 'Girar']]);
     vrHint = 'Stick Izq: corre hacia el balón para atraparlo';
   } else if (G.phase === 'PRESNAP') {
     setActionChips([
@@ -1358,11 +1422,14 @@ function updateHUD(aimedPosLabel = null) {
         ['B / H', 'TE'],
         ['Gatillo Izq / J', 'Slot']
       ]);
-      vrHint = 'Apunta + Gatillo Der (o X: WR1, Y: WR2, B: TE, Gatillo Izq: Slot) · A: Saltar';
+      vrHint = 'Apunta + Gatillo Der (o X: WR1, Y: WR2, B: TE, Gatillo Izq: Slot)';
     } else {
-      setActionChips([['Stick Izq / W', 'Correr'], ['Stick Der / Q E', 'Girar'], ['A / Espacio', 'Saltar']]);
-      vrHint = 'Stick Izq: correr · Stick Der: girar · A: Saltar';
+      setActionChips([['Stick Izq / W', 'Correr'], ['Stick Der / Q E', 'Girar']]);
+      vrHint = 'Stick Izq: correr · Stick Der: girar';
     }
+  } else if (G.phase === 'SIM') {
+    setActionChips([['Simulación en vivo', G.simNote || 'Tu defensiva está en el campo']]);
+    vrHint = G.simNote || 'Serie ofensiva del equipo visitante';
   } else if (G.phase === 'FINAL') {
     setActionChips([['Botón A / R', 'Jugar de nuevo']]);
     vrHint = 'Presiona Botón A o Gatillo Derecho para jugar de nuevo';
@@ -1374,7 +1441,7 @@ function updateHUD(aimedPosLabel = null) {
     renderVRHud(
       qtStr,
       dd,
-      `Jugada ${G.play}: ${p.name} (${p.kind.toUpperCase()})`,
+      G.phase === 'SIM' ? 'DEFENSIVA EN CAMPO · Serie rival' : `Jugada ${G.play}: ${p.name} (${p.kind.toUpperCase()})`,
       ui.aviso.hidden ? '' : ui.aviso.textContent,
       aimedPosLabel,
       vrHint
@@ -1480,7 +1547,6 @@ function freeBall(damping = 0.03) {
   ball.linearDamping = damping;
 }
 
-// Calcula la posición de la mano derecha del Quarterback tanto en VR como en Escritorio
 const handBallPos = new THREE.Vector3();
 const handBallQuat = new THREE.Quaternion();
 const handLocalOffset = new THREE.Vector3(0.02, 0.03, -0.09);
@@ -1493,7 +1559,6 @@ function getQBHandPose(outPos, outQuat) {
     outPos.add(offset);
     return true;
   }
-  // En escritorio: claramente visible en la mano derecha del QB (lado derecho + adelante)
   const rightAngle = heading - Math.PI / 2;
   outPos.set(
     pBody.position.x + Math.sin(heading) * 0.52 + Math.sin(rightAngle) * 0.38,
@@ -1505,7 +1570,6 @@ function getQBHandPose(outPos, outQuat) {
   return false;
 }
 
-// Orienta al Quarterback siempre mirando hacia el campo rival (+X) al formarse
 function snapCamera() {
   const x = pBody.position.x, z = pBody.position.z;
   if (renderer.xr.isPresenting) {
@@ -1529,7 +1593,7 @@ function kickoffFormation() {
 }
 function startKickoff() {
   hideMarkers(); freeBall(0.03); kickoffFormation();
-  Object.assign(G, { phase: 'KICKOFF', kind: 'return', timer: 0, caught: false, thrown: false, down: 1, t: 0, throwTime: 0 });
+  Object.assign(G, { phase: 'KICKOFF', possession: 'home', kind: 'return', timer: 0, caught: false, thrown: false, down: 1, t: 0, throwTime: 0, simNote: '' });
   const sx = yx(65), tx = yx(6 + Math.random() * 16), tz = (Math.random() - 0.5) * 20 * K, T = 3.4;
   ball.position.set(sx, 0.5, 0); ball.quaternion.set(0, 0, 0, 1); ball.angularVelocity.set(0, 0, 0);
   ball.velocity.set(1.05 * (tx - sx) / T, 0.5 * BALL_G * T, 1.05 * tz / T);
@@ -1537,6 +1601,8 @@ function startKickoff() {
   say('¡Kickoff! (11 vs 11)', 1800);
 }
 function startDrive(yard) {
+  G.possession = 'home';
+  G.simNote = '';
   G.spot = yard; G.down = 1; G.ltg = Math.min(100, yard + 10); setupPresnap();
 }
 function setupPresnap() {
@@ -1575,7 +1641,10 @@ function snap() {
   say(`¡Snap! — ${p.name}`, 900);
 }
 
-// Predice la posición futura del receptor siguiendo sus waypoints de ruta
+function getRouteSpeed() {
+  return G.play === 2 ? 25.5 : 24.5;
+}
+
 function predictReceiverPos(r, flightTime) {
   if (r.mode !== 'route' || !r.waypoints.length) {
     return [
@@ -1583,7 +1652,7 @@ function predictReceiverPos(r, flightTime) {
       zClamp(r.b.position.z + r.b.velocity.z * flightTime * 0.7)
     ];
   }
-  const spd = G.play === 2 ? 19.5 : 18.5;
+  const spd = getRouteSpeed();
   let rem = spd * flightTime;
   let cx = r.b.position.x, cz = r.b.position.z;
   for (let idx = r.stepIdx; idx < r.waypoints.length; idx++) {
@@ -1603,26 +1672,26 @@ function throwPass(receiverIndex) {
   const r = (G.play === 2 && receiverIndex === 6 && !renderer.xr.isPresenting) ? mates[5] : mates[receiverIndex];
   if (!r) return;
 
-  // El balón sale exactamente desde la mano derecha del Quarterback
   getQBHandPose(handBallPos, handBallQuat);
   const sx = handBallPos.x;
   const sy = Math.max(1.35, handBallPos.y);
   const sz = handBallPos.z;
 
-  const dist = Math.hypot(r.b.position.x - sx, r.b.position.z - sz);
-  // Tiempo de vuelo suficiente para que el arco pase por encima de los tacles/linieros
-  const T = clamp(dist / 21, 0.92, 2.25);
-  const [tx, tz] = predictReceiverPos(r, T);
+  const initialDist = Math.hypot(r.b.position.x - sx, r.b.position.z - sz);
+  let T = clamp(initialDist / 25, 0.85, 1.95);
+  let [tx, tz] = predictReceiverPos(r, T);
+  const leadDist = Math.hypot(tx - sx, tz - sz);
+  T = clamp(leadDist / 25, 0.85, 2.0);
+  [tx, tz] = predictReceiverPos(r, T);
 
   heading = targetHeading = Math.atan2(tx - sx, tz - sz);
   triggerPlayerAction('throw', 0.65);
   playSFX('throw');
 
-  freeBall(0.0); // Sin fricción aérea durante el pase para precisión exacta
+  freeBall(0.0);
   ball.position.set(sx, sy, sz);
   ball.angularVelocity.set(0, 0, 0);
 
-  // Velocidad inicial parabólica calculada con BALL_G para librar a la línea defensiva
   const vx = (tx - sx) / T;
   const vz = (tz - sz) / T;
   const vy = (1.35 - sy) / T + 0.5 * BALL_G * T;
@@ -1630,6 +1699,7 @@ function throwPass(receiverIndex) {
 
   G.thrown = true;
   G.throwTime = 0;
+  G.passFlightTotal = T;
   G.spiralSpin = 0;
   G.target = r;
   G.contested = false;
@@ -1641,8 +1711,8 @@ function fieldGoal() {
   if (G.phase !== 'PRESNAP') return;
   const dist = (100 - G.spot) + 17;
   if (dist > 58) { say(`Fuera de rango (${dist} yd)`, 1800); return; }
-  G.phase = 'SIM'; hideMarkers(); G.clock = Math.max(0, G.clock - 4);
-  ball.position.set(yx(G.spot), 0.6, 0); ball.velocity.set(24, 14, 0);
+  G.phase = 'SIM'; G.simNote = `Intento de gol de campo (${dist} yd)`; hideMarkers(); G.clock = Math.max(0, G.clock - 4);
+  ball.position.set(yx(G.spot), 0.6, 0); ball.velocity.set(26, 15, 0);
   playSFX('throw');
   const ok = Math.random() < clamp(0.97 - (dist - 20) * 0.016, 0.2, 0.97);
   if (ok) { G.home += 3; playSFX('td'); say(`¡Gol de campo de ${dist} yardas! (+3)`, 2400); schedule(() => afterPlay(() => runOpponent()), 2.6); }
@@ -1650,17 +1720,18 @@ function fieldGoal() {
 }
 function punt() {
   if (G.phase !== 'PRESNAP') return;
-  G.phase = 'SIM'; hideMarkers(); G.clock = Math.max(0, G.clock - 5);
-  ball.position.set(yx(G.spot), 0.6, 0); ball.velocity.set(24, 17, 0);
+  G.phase = 'SIM'; G.simNote = 'Despejando el balón…'; hideMarkers(); G.clock = Math.max(0, G.clock - 5);
+  ball.position.set(yx(G.spot), 0.6, 0); ball.velocity.set(26, 18, 0);
   playSFX('throw');
   say('Despeje: el balón pasa al rival', 2400);
   schedule(() => afterPlay(() => runOpponent()), 2.6);
 }
 
 function endPlay(kind, tackler = null) {
-  G.phase = 'DEAD'; G.result = kind; keys.clear(); jumping = false; G.thrown = false;
+  G.phase = 'DEAD'; G.result = kind; keys.clear(); G.thrown = false;
   for (const a of allAI) { a.b.velocity.set(0, 0, 0); }
 
+  playSFX('whistle');
   if (kind === 'td') { playSFX('td'); pulseController(null, 0.9, 180); }
   else if (kind === 'complete' || kind === 'int') { playSFX('catch'); pulseController(null, 0.5, 80); }
   else if (kind === 'tackle' || kind === 'sack') { playSFX('tackle'); pulseController(null, 0.95, 200); }
@@ -1696,28 +1767,119 @@ function resolvePlay() {
   const r = G.result; G.phase = 'SIM';
   if (r === 'td') {
     G.home += 6; const ok = Math.random() < 0.9; if (ok) G.home += 1;
-    say(ok ? 'Punto extra bueno (+7)' : 'Punto extra fallado (+6)', 2200);
+    G.simNote = ok ? 'Punto extra bueno (+7)' : 'Punto extra fallado (+6)';
+    say(G.simNote, 2200);
     schedule(() => afterPlay(() => runOpponent()), 2.4); return;
   }
   if (r === 'int') { afterPlay(() => runOpponent(0.1)); return; }
   const y = r === 'incomplete' ? G.spot : clamp(Math.round(xy(G.endX)), 1, 99);
   if (G.kind === 'return') { afterPlay(() => startDrive(y)); return; }
-  if (y >= G.ltg) { G.down = 1; G.spot = y; G.ltg = Math.min(100, y + 10); say('¡Primer down!', 1500); }
+  if (y >= G.ltg) { G.down = 1; G.spot = y; G.ltg = Math.min(100, y + 10); playSFX('crowd'); say('¡Primer down!', 1500); }
   else {
     G.down++; G.spot = y;
     if (G.down > 4) { say('Pérdida del balón por downs', 2200); schedule(() => afterPlay(() => runOpponent(0.05)), 2.2); return; }
   }
   afterPlay(setupPresnap);
 }
-function runOpponent(bonus = 0) {
-  G.phase = 'SIM'; hideMarkers();
-  G.clock = Math.max(0, G.clock - (14 + Math.random() * 22));
-  const r = Math.random(); let txt, next;
-  if (r < 0.2 + bonus) { G.away += 7; txt = '¡Touchdown de Visitantes! (+7)'; next = startKickoff; }
-  else if (r < 0.34 + bonus) { G.away += 3; txt = 'Gol de campo de Visitantes (+3)'; next = startKickoff; }
-  else { const y = Math.round(18 + Math.random() * 24); txt = `Los Visitantes despejan. Tu ofensiva inicia en la yarda ${y}`; next = () => startDrive(y); }
-  say(txt, 3000); schedule(() => afterPlay(next), 3.2);
+
+/* ============ SIMULACIÓN INMERSIVA DE SERIE RIVAL (PLAY-BY-PLAY EN VIVO) ============ */
+function positionTeamsForSim(rivalYard) {
+  const lx = yx(100 - rivalYard);
+  losLine.position.x = lx;
+  losLine.visible = true;
+  ltgLine.visible = false;
+
+  freeBall(0.03);
+  ball.position.set(lx, 0.35, 0);
+  ball.velocity.set(0, 0, 0);
+  ball.angularVelocity.set(0, 0, 0);
+
+  [-4, -2, 0, 2, 4].forEach((z, i) => putAI(defenders[i], lx + 1.2, z * K, -Math.PI / 2));
+  [-4, -2, 0, 2, 4].forEach((z, i) => putAI(mates[i], lx - 1.2, z * K, Math.PI / 2));
 }
+
+function runOpponent(bonus = 0) {
+  G.phase = 'SIM';
+  G.possession = 'away';
+  hideMarkers();
+
+  let rivalYard = 25;
+  positionTeamsForSim(rivalYard);
+  G.simNote = 'Visitante inicia en su yarda 25';
+  say('Tu defensiva sale al campo\nVisitante en yarda 25', 1600);
+  playSFX('whistle');
+
+  schedule(() => {
+    if (G.phase !== 'SIM') return;
+    G.clock = Math.max(0, G.clock - (5 + Math.random() * 6));
+    const play1 = Math.random();
+    if (play1 < 0.35) {
+      rivalYard = Math.max(15, rivalYard - 6);
+      G.simNote = '¡Captura de tu defensiva! (-6 yd)';
+      playSFX('tackle');
+    } else {
+      const g1 = Math.round(8 + Math.random() * 14);
+      rivalYard = Math.min(85, rivalYard + g1);
+      G.simNote = `Visitante: pase completo (+${g1} yd)`;
+      playSFX('snap');
+    }
+    positionTeamsForSim(rivalYard);
+    say(G.simNote, 1500);
+
+    schedule(() => {
+      if (G.phase !== 'SIM') return;
+      G.clock = Math.max(0, G.clock - (6 + Math.random() * 8));
+      const play2 = Math.random();
+      if (play2 < 0.14) {
+        const startY = clamp(100 - rivalYard, 20, 65);
+        G.simNote = '¡INTERCEPCIÓN DE TU DEFENSIVA!';
+        playSFX('catch');
+        playSFX('crowd');
+        say(`¡INTERCEPCIÓN!\nTu ofensiva inicia en yarda ${startY}`, 2400);
+        schedule(() => afterPlay(() => startDrive(startY)), 2.5);
+        return;
+      }
+
+      const g2 = Math.round(6 + Math.random() * 16);
+      rivalYard = Math.min(92, rivalYard + g2);
+      G.simNote = `Visitante avanza hasta su yarda ${rivalYard}`;
+      positionTeamsForSim(rivalYard);
+      say(G.simNote, 1400);
+
+      schedule(() => {
+        if (G.phase !== 'SIM') return;
+        G.clock = Math.max(0, G.clock - (4 + Math.random() * 7));
+        const r = Math.random();
+        let txt, next;
+        if (r < 0.22 + bonus) {
+          G.away += 7;
+          txt = '¡Touchdown de Visitantes! (+7)';
+          G.simNote = txt;
+          playSFX('td');
+          next = startKickoff;
+        } else if (r < 0.38 + bonus) {
+          G.away += 3;
+          txt = 'Gol de campo de Visitantes (+3)';
+          G.simNote = txt;
+          playSFX('whistle');
+          next = startKickoff;
+        } else {
+          const y = Math.round(20 + Math.random() * 24);
+          txt = `¡Defensiva detiene!\nVisitantes despejan · Tu ofensiva en yarda ${y}`;
+          G.simNote = `Despeje rival → Yarda ${y}`;
+          ball.position.set(yx(100 - rivalYard), 1.0, 0);
+          ball.velocity.set(-24, 16, 0);
+          playSFX('throw');
+          playSFX('crowd');
+          next = () => startDrive(y);
+        }
+        say(txt, 2500);
+        schedule(() => afterPlay(next), 2.6);
+      }, 1.4);
+    }, 1.4);
+  }, 1.4);
+}
+
 function afterPlay(next) {
   if (G.clock > 0) { next(); return; }
   if (G.quarter >= 4) { finish(); return; }
@@ -1731,7 +1893,7 @@ function finish() {
   say(`FINAL ${G.home}–${G.away}\n${r}\nPulsa A / R para jugar de nuevo`, 0);
 }
 function startGame() {
-  Object.assign(G, { home: 0, away: 0, quarter: 1, clock: QUARTER_SECONDS, play: 1 });
+  Object.assign(G, { home: 0, away: 0, quarter: 1, clock: QUARTER_SECONDS, play: 1, possession: 'home' });
   startKickoff();
 }
 
@@ -1765,14 +1927,14 @@ function updateAI(active, dt) {
     if (pass && i >= 6) {
       const targetMap = { 6: mates[6], 7: mates[7], 8: mates[8], 9: mates[5], 10: mates[9] };
       const r = targetMap[i] || mates[6];
-      tx = r.b.position.x + 1.4; tz = r.b.position.z; spd = 18.2;
+      tx = r.b.position.x + 1.4; tz = r.b.position.z; spd = 24.0;
     } else if (pass && (i === 4 || i === 5)) {
       const r = i === 4 ? mates[8] : mates[5];
-      tx = r.b.position.x + 1.0; tz = r.b.position.z; spd = 16.5;
+      tx = r.b.position.x + 1.0; tz = r.b.position.z; spd = 22.0;
     } else if (G.hasBall) {
       const dx = pBody.position.x - d.b.position.x, dz = pBody.position.z - d.b.position.z, k = Math.min(Math.hypot(dx, dz) / 12, 0.6);
       tx = pBody.position.x + pBody.velocity.x * k; tz = pBody.position.z + pBody.velocity.z * k;
-      if (pass && i < 4) spd = G.t < 2.3 ? 12.5 : 17.5;
+      if (pass && i < 4) spd = G.t < 2.0 ? 16.0 : 23.0;
     } else {
       tx = ball.position.x; tz = ball.position.z;
     }
@@ -1785,21 +1947,19 @@ function updateAI(active, dt) {
       m.b.velocity.x = 0; m.b.velocity.z = 0;
       return;
     }
-    // Si el balón ya fue lanzado hacia este receptor, corre al punto exacto de recepción
-    if (G.thrown && G.target === m) {
-      pursue(m, G.passTargetX, G.passTargetZ, 20.0);
-      return;
-    }
     if (m.mode === 'route') {
-      const spd = G.play === 2 ? 19.5 : 18.5;
+      const spd = (G.thrown && G.target === m) ? 26.5 : getRouteSpeed();
       if (followRoute(m, spd)) return;
     }
+    if (G.thrown && G.target === m) {
+      pursue(m, G.passTargetX, G.passTargetZ, 26.5);
+      return;
+    }
     const t = nearest(m, defenders);
-    pursue(m, t.b.position.x, t.b.position.z, 17.5);
+    pursue(m, t.b.position.x, t.b.position.z, 23.0);
   });
 }
 
-// Auxiliares para orientación de espiral NFL en vuelo
 const flightDir = new THREE.Vector3();
 const localXAxis = new THREE.Vector3(1, 0, 0);
 const alignQuat = new THREE.Quaternion();
@@ -1822,7 +1982,7 @@ function updateGame(dt) {
     G.timer += dt;
     if (!G.hasBall) {
       const b = ball.position;
-      if (G.timer > 0.8 && Math.hypot(b.x - px, b.z - pz) < 2.4 && b.y < 3.6) {
+      if (G.timer > 0.8 && Math.hypot(b.x - px, b.z - pz) < 2.5 && b.y < 3.6) {
         if (px < -GL) { G.phase = 'SIM'; say('Touchback: balón en la yarda 25', 2200); schedule(() => startDrive(25), 2.4); return; }
         carryBall(); G.phase = 'LIVE'; G.kind = 'return'; G.caught = true; G.t = 0; G.startX = px;
         heading = targetHeading = Math.atan2(b.x - px, b.z - pz);
@@ -1837,22 +1997,31 @@ function updateGame(dt) {
   if (live) {
     if (G.thrown) {
       G.throwTime += dt;
-      // Física visual de espiral NFL: apunta en dirección de la velocidad y rota sobre su eje largo
+      const b = ball.position, r = G.target;
+
+      const remT = Math.max(0.16, G.passFlightTotal - G.throwTime);
+      const leadTime = Math.min(remT, 0.42);
+      const leadX = xClamp(r.b.position.x + r.b.velocity.x * leadTime);
+      const leadZ = zClamp(r.b.position.z + r.b.velocity.z * leadTime);
+      const desiredVx = (leadX - b.x) / remT;
+      const desiredVz = (leadZ - b.z) / remT;
+      const steer = Math.min(1, dt * 6.5);
+      ball.velocity.x += (desiredVx - ball.velocity.x) * steer;
+      ball.velocity.z += (desiredVz - ball.velocity.z) * steer;
+
       flightDir.set(ball.velocity.x, ball.velocity.y, ball.velocity.z);
       if (flightDir.lengthSq() > 0.01) {
         flightDir.normalize();
         alignQuat.setFromUnitVectors(localXAxis, flightDir);
-        G.spiralSpin += dt * 30; // ~4.8 vueltas/segundo como espiral NFL
+        G.spiralSpin += dt * 32;
         rollQuat.setFromAxisAngle(localXAxis, G.spiralSpin);
         alignQuat.multiply(rollQuat);
         ball.quaternion.set(alignQuat.x, alignQuat.y, alignQuat.z, alignQuat.w);
       }
 
-      const b = ball.position, r = G.target;
       const distToReceiver = Math.hypot(b.x - r.b.position.x, b.z - r.b.position.z);
 
-      // El receptor atrapa el balón si está en su radio de alcance y altura atrapable
-      if (distToReceiver < 2.4 && b.y < 3.2) {
+      if (distToReceiver < 2.6 && b.y < 3.4) {
         G.thrown = false; G.caught = true; G.hasBall = false;
         ball.type = CANNON.Body.KINEMATIC; ball.mass = 0; ball.updateMassProperties();
         ball.collisionResponse = false; ball.velocity.set(0, 0, 0); ball.angularVelocity.set(0, 0, 0);
@@ -1871,8 +2040,7 @@ function updateGame(dt) {
         return;
       }
 
-      // Un defensor solo puede interceptar o desviar si el balón baja de 2.2m (pasa por encima de los tacles/linieros)
-      const near = (G.throwTime > 0.35 && b.y < 2.2)
+      const near = (G.throwTime > 0.32 && b.y < 2.2)
         ? defenders.find((d, idx) => idx >= 4 && Math.hypot(b.x - d.b.position.x, b.z - d.b.position.z) < 1.35)
         : null;
 
@@ -1884,7 +2052,7 @@ function updateGame(dt) {
         setAIAnim(near, isInt ? 'catch' : 'tackle', 0.9);
         if (isInt) triggerPlayerAction('catch', 0.8);
         endPlay(isInt ? 'int' : 'incomplete', near);
-      } else if (b.y < 0.45 && G.throwTime > 0.35) {
+      } else if (b.y < 0.45 && G.throwTime > 0.32) {
         endPlay('incomplete');
       }
       return;
@@ -1897,7 +2065,7 @@ function updateGame(dt) {
         for (const d of defenders) {
           const hitDist = Math.hypot(d.b.position.x - px, d.b.position.z - pz);
           const dy = Math.abs(d.b.position.y - pBody.position.y);
-          if (hitDist < 1.45 && dy < 1.1) {
+          if (hitDist < 1.55 && dy < 1.1) {
             const behindLOS = px < G.startX - 0.1;
             const isSack = G.kind === 'pass' && !G.caught && behindLOS;
             endPlay(isSack ? 'sack' : 'tackle', d);
@@ -1911,7 +2079,7 @@ function updateGame(dt) {
 
 /* ============ TECLADO ============ */
 const keys = new Set();
-let playing = false, paused = false, jumping = false, jumpTime = 0;
+let playing = false, paused = false;
 const canMove = () => playing && (G.phase === 'KICKOFF' || G.phase === 'LIVE');
 
 const pausaEl = document.getElementById('pausa');
@@ -1938,7 +2106,7 @@ addEventListener('keydown', (e) => {
   if (!playing) return;
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { setPaused(!paused); return; }
   if (paused) return;
-  if (['Space', 'ArrowUp', 'Enter'].includes(e.code)) e.preventDefault();
+  if (['ArrowUp', 'Enter'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === 'KeyM') toggleMute();
@@ -1961,9 +2129,6 @@ addEventListener('keydown', (e) => {
   if (!canMove()) return;
   if (e.code === 'KeyQ') targetHeading += Math.PI / 2;
   if (e.code === 'KeyE') targetHeading -= Math.PI / 2;
-  if (e.code === 'Space' && !jumping && pBody.position.y < 1.15) {
-    pBody.velocity.y = 8; jumping = true; jumpTime = 0;
-  }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 
@@ -1990,7 +2155,6 @@ function renderLoop() {
   pBody.position.x = bx;
   pBody.position.z = bz;
 
-  if (jumping) { jumpTime += dt; if (jumpTime > 0.25 && pBody.position.y < 1.1) jumping = false; }
   if (playerOneShotTimer > 0) {
     playerOneShotTimer = Math.max(0, playerOneShotTimer - dt);
     if (playerOneShotTimer === 0) playerOneShot = '';
@@ -1998,7 +2162,6 @@ function renderLoop() {
 
   let desired = 'idle';
   if (playerOneShot) desired = playerOneShot;
-  else if (jumping) desired = 'jump';
   else if (wantsMove) desired = running ? 'run' : 'walk';
   play(desired);
   if (!hasSkinnedPlayer) applyProceduralMotion(pFallbackRig, desired, dt);
@@ -2013,7 +2176,7 @@ function renderLoop() {
     }
   }
 
-  const aimedLabel = updateReceiverAiming();
+  const aimedLabel = updateReceiverBadgesAndAiming();
   updateHUD(aimedLabel);
 
   for (const prop of ambientProps) {
